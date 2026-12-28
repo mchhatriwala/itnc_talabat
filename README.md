@@ -26,6 +26,7 @@ A Mudaresat member can do only the following:
 1. Register a candidate using the candidate's ITS ID and complete the registration form.
 2. View only candidates registered by that same Mudaresat member.
 3. Edit the profiles of those candidates.
+4. they can also fill the follow up questionaire for the candidates registered by them. 
 
 Mudaresat members cannot access the general candidate search, candidates registered by other members, counselor-assigned candidate work, questionnaires, matchmaking status updates, the member directory, member management, approvals, assignments, or reports. They cannot perform any other operational action in the module.
 
