@@ -52,6 +52,17 @@ export const initialCandidates = rawCandidates.map((candidate, index) => {
     to_candidate_its: 24016, to_member_its: 71001,
     matchmaking_status: 'Demo status', date_created: '2026-12-18',
   }] : [],
+  followup: index === 2 ? {
+    id: 1,
+    date_created: '2026-12-26T10:30:00',
+    member_ITS: 71001,
+    candidate_ITS: 24016,
+    conversation: 'Discussed the candidate profile and next steps.',
+    communication: 'Phone call',
+    new_challenge: 'Candidate would like more time before proceeding.',
+    mindset: 'Open to continuing with guidance.',
+    prefer_ITS: 24018,
+  } : null,
   }
 })
 

@@ -28,6 +28,9 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [assignTo, setAssignTo] = useState('')
   const [matchDraft, setMatchDraft] = useState({ to: '', status: '' })
+  const [followupDraft, setFollowupDraft] = useState({
+    conversation: '', communication: '', new_challenge: '', mindset: '', prefer_ITS: '',
+  })
   const [question, setQuestion] = useState('')
   const [questionOpen, setQuestionOpen] = useState(false)
   const menuButton = useRef(null)
@@ -71,6 +74,13 @@ export default function App() {
     setProfile({ ...candidate })
     setAssignTo(candidate.counselor || '')
     setMatchDraft({ to: '', status: '' })
+    setFollowupDraft({
+      conversation: candidate.followup?.conversation || '',
+      communication: candidate.followup?.communication || '',
+      new_challenge: candidate.followup?.new_challenge || '',
+      mindset: candidate.followup?.mindset || '',
+      prefer_ITS: candidate.followup?.prefer_ITS ?? '',
+    })
     setEditing(false)
     setQuestionOpen(false)
   }
@@ -168,6 +178,29 @@ export default function App() {
     setNotice('Questionnaire entry added to history.')
   }
 
+  const saveFollowup = () => {
+    const preferITS = followupDraft.prefer_ITS === '' ? null : Number(followupDraft.prefer_ITS)
+    if (followupDraft.prefer_ITS !== '' && (!Number.isInteger(preferITS) || preferITS < 1)) {
+      setNotice('Preferred ITS must be a positive whole number.')
+      return
+    }
+    const memberITS = { Mudaresat: 72001, Counselor: 71001, Admin: 73001, 'Super Admin': 73002 }[role]
+    const current = selected.followup
+    const record = {
+      id: current?.id || Date.now(),
+      date_created: current?.date_created || new Date().toISOString(),
+      member_ITS: current?.member_ITS || memberITS,
+      candidate_ITS: selected.its,
+      conversation: followupDraft.conversation.trim(),
+      communication: followupDraft.communication.trim(),
+      new_challenge: followupDraft.new_challenge.trim(),
+      mindset: followupDraft.mindset.trim(),
+      prefer_ITS: preferITS,
+    }
+    updateCandidate(selected.id, { followup: record })
+    setNotice(current ? 'Follow-up updated in this demo.' : 'Follow-up saved in this demo.')
+  }
+
   if (!role) return <Login onLogin={setRole}/>
 
   const title = selected ? candidateName(selected) : ({
@@ -182,10 +215,11 @@ export default function App() {
     content = <CandidateDetail candidate={selected} role={role} profile={profile} setProfile={setProfile}
       editing={editing} setEditing={setEditing} assignTo={assignTo} setAssignTo={setAssignTo}
       candidates={candidates} matchDraft={matchDraft} setMatchDraft={setMatchDraft}
+      followupDraft={followupDraft} setFollowupDraft={setFollowupDraft}
       question={question} setQuestion={setQuestion} questionOpen={questionOpen} setQuestionOpen={setQuestionOpen}
       onBack={() => { setSelectedId(''); setEditing(false) }} onSaveProfile={saveProfile}
       onApprove={approveAndAssign} onReturn={() => { updateCandidate(selected.id, { status: 'Returned for Correction' }); setNotice('Returned to registering member for correction.') }}
-      onSaveMatch={addMatchmaking} onSaveQuestion={addQuestionnaire}/>
+      onSaveMatch={addMatchmaking} onSaveFollowup={saveFollowup} onSaveQuestion={addQuestionnaire}/>
   } else if (page === 'dashboard') {
     content = <Dashboard role={role} candidates={visible} allCandidates={candidates} onNavigate={navigate} onOpen={openCandidate}/>
   } else if (page === 'register') {
