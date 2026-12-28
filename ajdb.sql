@@ -1,17 +1,24 @@
-CREATE DATABASE if not exists ajdb
+CREATE DATABASE IF NOT EXISTS ajdb
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci;
 
 USE ajdb;
-DROP TABLE IF EXISTS mumin, candidate, member, matchmaking, followup, _jamaat;
+
+-- Drop child tables first to avoid foreign key constraint errors
+DROP TABLE IF EXISTS followup, profile_update, matchmaking, candidate, member, mumin, _jamaat;
+
+CREATE TABLE _jamaat (
+  jamaat_id        SMALLINT UNSIGNED PRIMARY KEY,
+  jamaat           VARCHAR(50),
+  jamiyat          VARCHAR(50)
+);
 
 CREATE TABLE mumin (
-  date_created     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  ITS              INT UNSIGNED,
+  ITS              INT UNSIGNED PRIMARY KEY,
   name_en          VARCHAR(50),
   name_ar          VARCHAR(50),
   age              SMALLINT UNSIGNED,
-  gender           BIT,
+  gender           BIT(1),
   height           SMALLINT UNSIGNED,
   marital_status   VARCHAR(20),
   jamaat_id        SMALLINT UNSIGNED,
@@ -21,72 +28,129 @@ CREATE TABLE mumin (
   email            VARCHAR(50),
   whatsapp         VARCHAR(20),
   last_synced_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (jamaat_id)        REFERENCES _jamaat(jamaat_id),
-  PRIMARY KEY (date_created, its),
-  UNIQUE KEY (ITS)
+  date_created     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (jamaat_id) REFERENCES _jamaat(jamaat_id)
+);
+
+CREATE TABLE member (
+  ITS              INT UNSIGNED PRIMARY KEY,
+  role             VARCHAR(30)  NOT NULL,
+  is_active        BIT(1),
+  candidate_count  INT UNSIGNED DEFAULT 0,
+  password_hash    VARCHAR(255) NOT NULL,
+  date_created     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (ITS) REFERENCES mumin(ITS)
 );
 
 CREATE TABLE candidate (
-  date_created        DATETIME(6)        NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  ITS                 INT UNSIGNED       NOT NULL,
-  member_its          INT UNSIGNED,
+  ITS                 INT UNSIGNED PRIMARY KEY,
+  member_ITS          INT UNSIGNED,
   branch              VARCHAR(20),
   darajah             SMALLINT UNSIGNED,
   mother_name         VARCHAR(50),
   qualification       TEXT,
-  about_yourself      TEXT,
+  about               TEXT,
   hobbies             TEXT,
   spouse_preferences  TEXT,
   parents_view        TEXT,
   member_remarks      TEXT,
-  PRIMARY KEY (date_created, its),
-  UNIQUE KEY (ITS),
+  date_created        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (ITS)        REFERENCES mumin(ITS),
-  FOREIGN KEY (member_its) REFERENCES member(ITS)
-);
-
-CREATE TABLE member (
-  date_created    DATETIME(6)        NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  ITS             INT UNSIGNED       PRIMARY KEY,
-  role            VARCHAR(30)        NOT NULL,
-  is_active       BIT(1),
-  candidate_count INT                UNSIGNED DEFAULT 0,
-  password_hash   VARCHAR(20)        NOT NULL,
-  UNIQUE(ITS),
-  FOREIGN KEY (its) REFERENCES mumin(its)
+  FOREIGN KEY (member_ITS) REFERENCES member(ITS)
 );
 
 CREATE TABLE matchmaking (
-  matchmaking_id     INT             UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  from_candidate_its INT             UNSIGNED NOT NULL,
-  from_member_its    INT             UNSIGNED,
-  to_candidate_its   INT             UNSIGNED NOT NULL,
-  to_member_its      INT             UNSIGNED,
-  matchmaking_status VARCHAR(20)     NOT NULL,
-  date_created       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  
-  FOREIGN KEY (from_candidate_its) REFERENCES candidate(its),
-  FOREIGN KEY (from_member_its)    REFERENCES member(its),
-  FOREIGN KEY (to_candidate_its)   REFERENCES candidate(its),
-  FOREIGN KEY (to_member_its)      REFERENCES member(its),
-  CHECK (from_candidate_its <> to_candidate_its),
-  PRIMARY KEY (date_created, from_candidate_its, to_candidate_its)
+  matchmaking_id     INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  from_candidate_ITS INT UNSIGNED NOT NULL,
+  from_member_ITS    INT UNSIGNED,
+  to_candidate_ITS   INT UNSIGNED NOT NULL,
+  to_member_ITS      INT UNSIGNED,
+  matchmaking_status VARCHAR(20)  NOT NULL,
+  date_created       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (from_candidate_ITS) REFERENCES candidate(ITS),
+  FOREIGN KEY (from_member_ITS)    REFERENCES member(ITS),
+  FOREIGN KEY (to_candidate_ITS)   REFERENCES candidate(ITS),
+  FOREIGN KEY (to_member_ITS)      REFERENCES member(ITS),
+  CHECK (from_candidate_ITS <> to_candidate_ITS)
 );
 
-CREATE TABLE profile_update(
-       date_created        DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-	   candidate_its       INT             UNSIGNED NOT NULL,
-       member_its          INT             UNSIGNED,
-       
-       FOREIGN KEY (candidate_its)        REFERENCES mumin(ITS),
-       FOREIGN KEY (member_its)           REFERENCES mumin(ITS),
-       FOREIGN KEY (candidate_its)        REFERENCES candidate(ITS),       
-       FOREIGN KEY (member_its)           REFERENCES member(ITS)
-       );
+CREATE TABLE profile_update (
+  id                  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  date_created        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  candidate_ITS       INT UNSIGNED NOT NULL,
+  member_ITS          INT UNSIGNED,
+  changes_made        JSON         NOT NULL,
+  FOREIGN KEY (candidate_ITS) REFERENCES candidate(ITS) ON DELETE CASCADE,
+  FOREIGN KEY (member_ITS)    REFERENCES member(ITS)    ON DELETE SET NULL
+);
 
-CREATE TABLE _jamaat (
-  jamaat_id        SMALLINT UNSIGNED,
-  jamaat           VARCHAR(50),
-  jamiaat          VARCHAR(50),
-  
-  FOREIGN KEY (jamaat_id)   REFERENCES mumin(jamaat_id));
+CREATE TABLE followup (
+  id                  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_ITS          INT UNSIGNED,
+  candidate_ITS       INT UNSIGNED UNIQUE,
+  conversation        TEXT,
+  communication       VARCHAR(20),
+  new_challenge       TEXT,
+  mindset             TEXT,
+  preferred_ITS          INT UNSIGNED,
+  date_created        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (member_ITS)    REFERENCES member(ITS),
+  FOREIGN KEY (candidate_ITS) REFERENCES candidate(ITS)
+);
+
+-- Trigger to automatically log updates on the candidate table
+DELIMITER //
+
+CREATE TRIGGER trg_candidate_after_update
+AFTER UPDATE ON candidate
+FOR EACH ROW
+BEGIN
+    DECLARE diff JSON DEFAULT JSON_OBJECT();
+
+    IF NOT (OLD.member_ITS <=> NEW.member_ITS) THEN
+        SET diff = JSON_SET(diff, '$.member_ITS', JSON_OBJECT('old', OLD.member_ITS, 'new', NEW.member_ITS));
+    END IF;
+
+    IF NOT (OLD.branch <=> NEW.branch) THEN
+        SET diff = JSON_SET(diff, '$.branch', JSON_OBJECT('old', OLD.branch, 'new', NEW.branch));
+    END IF;
+
+    IF NOT (OLD.darajah <=> NEW.darajah) THEN
+        SET diff = JSON_SET(diff, '$.darajah', JSON_OBJECT('old', OLD.darajah, 'new', NEW.darajah));
+    END IF;
+
+    IF NOT (OLD.mother_name <=> NEW.mother_name) THEN
+        SET diff = JSON_SET(diff, '$.mother_name', JSON_OBJECT('old', OLD.mother_name, 'new', NEW.mother_name));
+    END IF;
+
+    IF NOT (OLD.qualification <=> NEW.qualification) THEN
+        SET diff = JSON_SET(diff, '$.qualification', JSON_OBJECT('old', OLD.qualification, 'new', NEW.qualification));
+    END IF;
+
+    IF NOT (OLD.about <=> NEW.about) THEN
+        SET diff = JSON_SET(diff, '$.about', JSON_OBJECT('old', OLD.about, 'new', NEW.about));
+    END IF;
+
+    IF NOT (OLD.hobbies <=> NEW.hobbies) THEN
+        SET diff = JSON_SET(diff, '$.hobbies', JSON_OBJECT('old', OLD.hobbies, 'new', NEW.hobbies));
+    END IF;
+
+    IF NOT (OLD.spouse_preferences <=> NEW.spouse_preferences) THEN
+        SET diff = JSON_SET(diff, '$.spouse_preferences', JSON_OBJECT('old', OLD.spouse_preferences, 'new', NEW.spouse_preferences));
+    END IF;
+
+    IF NOT (OLD.parents_view <=> NEW.parents_view) THEN
+        SET diff = JSON_SET(diff, '$.parents_view', JSON_OBJECT('old', OLD.parents_view, 'new', NEW.parents_view));
+    END IF;
+
+    IF NOT (OLD.member_remarks <=> NEW.member_remarks) THEN
+        SET diff = JSON_SET(diff, '$.member_remarks', JSON_OBJECT('old', OLD.member_remarks, 'new', NEW.member_remarks));
+    END IF;
+
+    IF JSON_LENGTH(diff) > 0 THEN
+        INSERT INTO profile_update (candidate_ITS, member_ITS, changes_made)
+        VALUES (NEW.ITS, NEW.member_ITS, diff);
+    END IF;
+END//
+
+DELIMITER ;
