@@ -97,3 +97,5 @@ export const canEditCandidate = (role, candidate) => role === 'Admin' || role ==
   || role === 'Counselor' && candidate?.counselor === 'Sana Ali'
 export const canWorkCandidate = (role, candidate) => role !== 'Mudaresat'
   && (role !== 'Counselor' || candidate?.counselor === 'Sana Ali')
+export const canFillFollowupCandidate = (role, candidate) =>
+  role === 'Mudaresat' && candidate?.registeredBy === 'Mudaresat'
