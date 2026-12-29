@@ -1,6 +1,6 @@
 # ITNC Talabat–Talebaat frontend
 
-A lightweight React + Vite UI for the internal ITNC member workflow. The current interface uses fictional local demo data; authentication, ITS lookup, persistence, and permissions must be connected to the backend before production use.
+A lightweight React + Vite UI for the internal ITNC member workflow. Login, ITS lookup, candidate registration, profile editing, review, follow-up history, matchmaking history, activity history, member directory/management, and Super Admin reports use the backend API. Photos are still local demo state.
 
 ## Run locally
 
@@ -9,20 +9,23 @@ npm install
 npm run dev
 ```
 
+Start `backend` first. Vite proxies `/api` to `http://127.0.0.1:8787`.
+
 ## Cloudflare Pages
 
-Set the project root to `frontend`, build command to `npm run build`, and output directory to `dist`. No server-side runtime is required for this UI build.
+Set the project root to `frontend`, build command to `npm run build`, and output directory to `dist`. No server-side runtime is required for this UI build. Route `/api/*` on the same origin to the backend Worker.
 
 ## Demo data and schema notes
 
-The demo profile uses fictional names, contact values, locations, Jamaat labels/IDs, dates, and candidate text. It mirrors columns in the root `ajdb.sql` `mumin` and `candidate` tables. Gender remains explicitly unmapped because the schema stores it as `BIT` and does not define a display mapping. `marital_status`, `branch`, and matchmaking status are free-text inputs in this UI; no backend enum values are assumed. Registration review labels, counselor assignment, questionnaires, and report counts are local UI demo state; the schema does not define all of those workflow fields. Matchmaking entries use the schema’s candidate pair, member ITS IDs, status text, and creation timestamp shape. The candidate work panel includes a single follow-up record with the `followup` table’s conversation, communication, challenge, mindset, preferred ITS, member ITS, candidate ITS, and creation timestamp fields.
+ITS details are read-only. Only the candidate profile fields can be edited. Gender `0` is shown as Male and `1` as Female. Candidate detail can add a follow-up with conversation, communication, challenge, mindset, and preferred ITS, and shows follow-up history newest first. Counselors and admins can also add matchmaking records that pair two candidates with a status of up to 20 characters; history is newest first and appears on both candidates. Counselors and admins also see candidate activity history for registration, profile edits, assignment, and review changes.
 
 Candidate photo slots follow the requested filenames: `{ITSId}.png` for the ITS-fetched photo, `{ITSId}_main.png` for an optional uploaded main image, and `{ITSId}_full.png` for an optional uploaded full image. The UI does not fetch images. Selected uploads use temporary browser object URLs for previews only; persistent uploads, filename handling, and ITS photo retrieval need backend integration. Candidate images are shown only on candidate registration, candidate lists, and candidate profiles, never on member screens.
 
 ## Source layout
 
-- `src/App.jsx` coordinates demo state, permissions, and page navigation.
-- `src/data/demoData.js` holds role navigation and fictional sample records.
+- `src/api.js` handles auth, candidate, follow-up, matchmaking, member, and report requests.
+- `src/App.jsx` coordinates app state and page navigation.
+- `src/data/demoData.js` holds role navigation and candidate helpers.
 - `src/components/` contains shared badges, candidate tables, schema fields, and photo previews.
 - `src/pages/` contains login, dashboard, registration, candidate detail/list, approvals, member management, and reports.
 - `src/main.jsx` bootstraps React and loads the shared stylesheet.

@@ -54,8 +54,8 @@ Useful deployment references:
 The frontend should only display information and collect user input. It should not directly connect to the database or call the ITS API.
 
 - **Frontend:** Pages, forms, tables, filters, messages, and navigation.
-- **Backend API:** Login/session handling, role checks, ITS API requests, validation, candidate creation, assignments, questionnaire saving, status history, reports, and database access.
-- **Database:** Stores Mumin information and the module's registration, assignment, questionnaire, and history records.
+- **Backend API:** Login/session handling, role checks, ITS API requests, validation, candidate creation, assignments, follow-up saving, status history, reports, and database access.
+- **Database:** Stores Mumin information and the module's registration, assignment, follow-up, and history records.
 
 The backend must check permissions for every protected request. Hiding a button in the frontend is not a security control by itself.
 
@@ -86,7 +86,7 @@ There are four application roles: **Super Admin, Admin, Counselors, and Mudaresa
 | Edit profiles of candidates registered by them | Yes | No, unless assigned | Yes | Yes |
 | Edit profiles of assigned candidates | No | Yes | Yes | Yes |
 | Edit any candidate profile | No | No | Yes | Yes |
-| Add questionnaire entries | No | For assigned candidates | Yes | Yes |
+| Add follow-ups and view follow-up history | Own registered candidates | For assigned candidates | Yes | Yes |
 | Update matchmaking status | No | For assigned candidates | Yes | Yes |
 | Search candidates | No separate search; own registered list only | Within permitted access | All candidates | All candidates |
 | View member directory | No | Yes | Yes | Yes |
@@ -100,8 +100,9 @@ There are four application roles: **Super Admin, Admin, Counselors, and Mudaresa
 1. Register a candidate through the ITS ID lookup and complete the registration form.
 2. View only the candidate records that the same member registered.
 3. Edit the profiles of those candidates.
+4. Add follow-ups for those candidates and view their follow-up history.
 
-Mudaresat members cannot view candidates assigned to other members, use the general candidate search, work on questionnaires, change matchmaking statuses, view the member directory, manage members, access reports, or perform approval and assignment tasks. They cannot perform any other operational action in the module.
+Mudaresat members can add follow-ups for candidates they registered and view that candidate's follow-up history. They cannot view candidates assigned to other members, use the general candidate search, change matchmaking statuses, view the member directory, manage members, access reports, or perform approval and assignment tasks. They cannot perform any other operational action in the module.
 
 A Mudaresat member may see a basic registration review label, such as **Pending Review**, **Returned for Correction**, or **Approved**, for their own registered candidate so they know what happened to the request. This is read-only and does not grant access to matchmaking status updates or internal counselor work.
 
@@ -210,7 +211,7 @@ Quick actions:
 - Register Candidate
 - View My Registered Candidates
 
-Do not show general candidate statistics, assigned-candidate work, questionnaire tasks, matchmaking status actions, member information, or reports.
+Do not show general candidate statistics, assigned-candidate work, matchmaking status actions, member information, or reports.
 
 ### Counselor dashboard
 
@@ -364,8 +365,8 @@ The candidate page must change according to the user's role and the candidate's 
 
 | User | Candidate page access |
 |---|---|
-| Mudaresat | Only candidates registered by that same member. Can view registration/profile details and edit that candidate's profile. No questionnaire, matchmaking status, assignment, or internal work actions. |
-| Counselor | Only candidates assigned to that counselor. Can view and edit the profile, add questionnaire entries, update matchmaking status, and view relevant history. |
+| Mudaresat | Only candidates registered by that same member. Can view registration/profile details, edit that candidate's profile, add follow-ups, and view follow-up history. No matchmaking status, assignment, or other internal work actions. |
+| Counselor | Only candidates assigned to that counselor. Can view and edit the profile, add follow-ups, update matchmaking status, and view relevant history. |
 | Admin | Any candidate. Can review, edit, assign, and work on candidate records. |
 | Super Admin | Any candidate. Can perform all Admin candidate actions. |
 
@@ -376,8 +377,9 @@ For Mudaresat, keep the page limited to:
 - Registration details.
 - Read-only registration review state, if available.
 - **Edit Profile** action.
+- Follow-up form and follow-up history.
 
-Do not show Mudaresat tabs or buttons for Questionnaires, Matchmaking Status, Status History, counselor assignment, or internal activity. Do not expose a candidate's assigned counselor or other internal member information unless ITNC specifically approves it.
+Show Mudaresat the follow-up form and follow-up history for candidates they registered. Do not show Mudaresat tabs or buttons for Matchmaking Status, Status History, counselor assignment, or other internal activity. Do not expose a candidate's assigned counselor or other internal member information unless ITNC specifically approves it.
 
 For Counselors, Admin, and Super Admin, the full candidate work page can use these sections:
 
@@ -385,7 +387,7 @@ For Counselors, Admin, and Super Admin, the full candidate work page can use the
 |---|---|
 | Overview | Important candidate details and current matchmaking status. |
 | Registration Details | Full registration form information. |
-| Questionnaires | All questionnaire entries for this candidate. |
+| Follow-up history | All follow-up entries for this candidate, newest first. |
 | Status History | Previous and current matchmaking status changes. |
 | Activity History | Important actions, such as registration, assignment, and profile updates. |
 
@@ -402,37 +404,25 @@ For Counselors, Admin, and Super Admin, the full candidate work page can use the
 
 The backend must verify both the role and the candidate ownership/assignment for every profile read or update. A user must not gain access by changing a candidate ID in the page URL.
 
-## 9. Questionnaire flow
+## 9. Follow-up history
 
-Questionnaires must work as a history, not as a single form that overwrites the previous response.
+Follow-ups work as a history. Each save creates a new record; earlier follow-ups stay available.
 
-### Add questionnaire entry
+### Add a follow-up
 
-1. Open the candidate's work page.
-2. Open the Questionnaires section.
-3. Select **Add Questionnaire**.
-4. Complete the questionnaire.
-5. Review and save.
-6. Show the new entry at the top of the questionnaire history.
+1. Open the candidate page.
+2. Complete the follow-up form (conversation, communication, new challenge, mindset, and optional preferred ITS).
+3. Save.
+4. Show the new entry at the top of the follow-up history.
 
 Every saved entry must be connected to:
 
 - Candidate ID
 - Member ID of the person who entered it
 - Date and time of entry
-- Questionnaire type or title, where applicable
-- Answers and any permitted notes
+- Conversation, communication, challenge, mindset, and preferred ITS when provided
 
-Earlier entries must remain available. A new questionnaire entry must never silently replace an older entry.
-
-Recommended display for each entry:
-
-- Questionnaire title
-- Submitted by
-- Date and time
-- Expand / View Answers action
-
-If corrections are required, the preferred approach is to add a corrected entry or use a clearly audited correction process. The original entry should remain traceable.
+Earlier entries must remain available. A new follow-up must never silently replace an older entry.
 
 ## 10. Matchmaking status flow
 
@@ -669,7 +659,7 @@ Fetch ITS Details               Candidate Work Page                   |
         v                              +--------------------+
 Complete Registration                  |          |         |
         |                              v          v         v
-        v                         Edit Profile Questionnaire Status Update
+        v                         Edit Profile Follow-up Status Update
 Submit for Approval                   |          |         |
         |                              v          v         v
         v                         Save Change Add Entry Save New Status
@@ -691,10 +681,10 @@ Candidate appears in assigned Counselor's list
         v
 Counselor works on the candidate and updates records
 
-Mudaresat access ends at candidate registration, viewing their own registered
-candidates, and editing those candidate profiles. They do not enter the
-Counselor work, Admin, or reporting flows. Super Admin additionally has access
-to reports and Admin account management.
+Mudaresat access covers candidate registration, viewing and editing their own
+registered candidates, and follow-up history for those candidates. They do not
+enter matchmaking, Admin, or reporting flows. Super Admin additionally has
+access to reports and Admin account management.
 ```
 
 ## 20. Decisions to confirm before development
@@ -707,7 +697,7 @@ The frontend flow can be designed now, but the following business rules should b
 4. **Approval actions:** Can Admin reject a registration, or should the reviewer only approve it or return it for correction?
 5. **Candidate statuses:** What are the exact matchmaking status options and are any role-specific?
 6. **Registration form:** What are the final fields, which are mandatory, and which can be edited after approval?
-7. **Questionnaire types:** Are there fixed questionnaire forms, or can the questionnaire set change over time?
+7. **Follow-up fields:** Confirm whether conversation, communication, challenge, mindset, and preferred ITS remain the full follow-up record.
 8. **Member removal:** Should members be deactivated instead of permanently deleted? Deactivation is recommended so history remains intact.
 9. **Report export:** Which export formats and which candidate fields may be included in reports?
 10. **Notifications:** Should the system notify the submitting member when a registration is approved or returned, and notify a counselor when a candidate is assigned?
@@ -725,15 +715,15 @@ Build the frontend in this order so the core workflow is usable early:
 3. ITS ID lookup and candidate registration form.
 4. Admin approval queue and counselor assignment.
 5. Candidate lists, search, and candidate work page.
-6. Profile editing, questionnaire history, and status history.
+6. Profile editing, follow-up history, and status history.
 7. Member directory and member management.
 8. Super Admin reports.
 9. Accessibility checks, mobile testing, and final visual improvements.
 
-**Recommended starting point:** Build the shared layout and role-based navigation first. Test the restricted Mudaresat journey separately from the Counselor journey: a Mudaresat member must only register candidates, view candidates registered by that member, and edit those profiles. Then complete the Admin approval/assignment and Counselor work journeys.
+**Recommended starting point:** Build the shared layout and role-based navigation first. Test the restricted Mudaresat journey separately from the Counselor journey: a Mudaresat member must only register candidates, view and edit candidates registered by that member, and add follow-ups for those candidates. Then complete the Admin approval/assignment and Counselor work journeys.
 
 ## 22. Explicitly out of scope: candidate login
 
 This module does not provide a login, signup, dashboard, or self-service portal for Talabat, Talebaat, or Khidmat Guzars. Candidate information is entered, reviewed, updated, and managed by authorised ITNC members. All authentication and role-based navigation described in this document apply only to internal ITNC users.
 
-Mudaresat members have a restricted internal account. Their only operational permissions are to register candidates, view candidates they personally registered, and edit those candidates' profiles. They do not receive Counselor, Admin, or Super Admin capabilities.
+Mudaresat members have a restricted internal account. Their only operational permissions are to register candidates, view and edit candidates they personally registered, and add follow-ups for those candidates. They do not receive Counselor, Admin, or Super Admin capabilities.

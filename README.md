@@ -2,7 +2,7 @@
 
 A counselor-based internal ITNC application for registering and managing Talabat, Talebaat, and Khidmat Guzars.
 
-The module supports candidate registration through the ITS API, candidate profile management, Admin review and counselor assignment, questionnaires, matchmaking status history, candidate search, member management, and reporting.
+The module supports candidate registration through the ITS API, candidate profile management, Admin review and counselor assignment, follow-up history, matchmaking status history, candidate search, member management, and reporting.
 
 > **This is an internal ITNC application. Candidates do not log in.** Talabat, Talebaat, and Khidmat Guzars do not receive accounts, passwords, dashboards, or self-service access. Authorised ITNC members manage their records.
 
@@ -26,9 +26,9 @@ A Mudaresat member can do only the following:
 1. Register a candidate using the candidate's ITS ID and complete the registration form.
 2. View only candidates registered by that same Mudaresat member.
 3. Edit the profiles of those candidates.
-4. they can also fill the follow up questionaire for the candidates registered by them. 
+4. Add follow-ups for the candidates they registered, and view that candidate's follow-up history.
 
-Mudaresat members cannot access the general candidate search, candidates registered by other members, counselor-assigned candidate work, questionnaires, matchmaking status updates, the member directory, member management, approvals, assignments, or reports. They cannot perform any other operational action in the module.
+Mudaresat members cannot access the general candidate search, candidates registered by other members, counselor assignment, matchmaking status updates, the member directory, member management, approvals, assignments, or reports. They cannot perform any other operational action in the module.
 
 When useful, Mudaresat may see a read-only registration review label for their own candidates (for example, Pending Review, Returned for Correction, or Approved). If Admin returns a registration for correction, its original registering Mudaresat member can edit that candidate's profile and submit it again. This does not give Mudaresat any approval or assignment rights.
 
@@ -42,7 +42,7 @@ When useful, Mudaresat may see a read-only registration review label for their o
 | View all candidates | No | No | Yes | Yes |
 | Edit profiles of candidates registered by the same member | Yes | Only when assigned | Yes | Yes |
 | Edit assigned candidate profiles | No | Yes | Yes | Yes |
-| Add questionnaire entries | No | Assigned candidates | Yes | Yes |
+| Add follow-ups and view follow-up history | Own registered candidates | Assigned candidates | Yes | Yes |
 | Update matchmaking status | No | Assigned candidates | Yes | Yes |
 | General candidate search | No | Permitted candidates only | All candidates | All candidates |
 | Member directory | No | Yes | Yes | Yes |
@@ -64,14 +64,14 @@ The backend must enforce these permissions for every protected API request. Hidi
 6. After approval, Admin assigns the candidate to a Counselor.
 7. The candidate appears in the assigned Counselor's candidate list.
 
-Mudaresat members can register candidates and manage only the candidate profiles they personally registered. Admin handles approval and assignment. Mudaresat members do not take part in counselor work after assignment.
+Mudaresat members can register candidates, manage only the candidate profiles they personally registered, and add follow-ups for those candidates. Admin handles approval and assignment. Mudaresat members do not take part in counselor matchmaking after assignment.
 
 ### Counselor work
 
 1. A Counselor opens their assigned candidate list.
 2. The Counselor opens a candidate's work page.
 3. The Counselor reviews or edits the profile.
-4. The Counselor adds questionnaire entries. Each submission is stored as a new entry; earlier entries must not be overwritten.
+4. The Counselor adds follow-ups. Each submission is stored as a new entry; earlier entries must not be overwritten. The candidate page shows follow-up history newest first.
 5. The Counselor updates the matchmaking status when appropriate.
 6. The system records the member, candidate, timestamp, and relevant before/after values in history records.
 
@@ -86,7 +86,7 @@ Mudaresat members can register candidates and manage only the candidate profiles
 - **Mumin table:** Stores the candidate's basic details fetched from the ITS API.
 - **Candidate registration data:** Stores the additional details entered through the module's registration form.
 - **Assignments:** Connect candidates with the members responsible for working on them.
-- **Questionnaire history:** Stores every questionnaire entry as a separate record, linked to both the candidate and the member who entered it.
+- **Follow-up history:** Stores every follow-up as a separate record, linked to both the candidate and the member who entered it.
 - **Matchmaking status history:** Records status changes, including the previous status, new status, member ID, candidate ID, timestamp, and any permitted note.
 - **Audit history:** Records important actions such as profile changes, approvals, and assignments.
 
@@ -126,18 +126,18 @@ All roles can log out. Mudaresat members see only the Log Out action in their ac
 - Mudaresat candidate access must be restricted by the member ID that registered the candidate.
 - Counselor candidate access must be restricted by assignment.
 - Admin and Super Admin may access all candidate records.
-- Every questionnaire entry must retain its author/member ID and candidate ID.
+- Every follow-up must retain its author/member ID and candidate ID.
 - Every matchmaking status change must be recorded in history.
 - Passwords and session secrets must never be exposed to frontend code or stored in browser local storage. Prefer secure, HTTP-only session cookies managed by the backend.
 - Member deactivation is preferred over permanent deletion so candidate assignments and audit history remain intact.
 
 ## Current documentation status
 
-This repository documentation describes the intended product and frontend flow. It is not an implementation guide for existing endpoints or database migrations. Before development, confirm the login method, final candidate registration fields, allowed approval actions, matchmaking status list, questionnaire types, member deactivation rules, report export formats, and notification requirements.
+This repository documentation describes the intended product and frontend flow. It is not an implementation guide for existing endpoints or database migrations. Before development, confirm the login method, final candidate registration fields, allowed approval actions, matchmaking status list, member deactivation rules, report export formats, and notification requirements.
 
 ## Out of scope
 
 - Candidate login or self-service portal.
 - Candidate-facing dashboards or profile editing.
-- Any operational permissions for Mudaresat beyond registering candidates, viewing candidates they registered, and editing those candidates' profiles.
+- Any operational permissions for Mudaresat beyond registering candidates, viewing and editing candidates they registered, and adding follow-ups for those candidates.
 - A separate Qasr e Aali application role.

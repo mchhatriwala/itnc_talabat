@@ -1,0 +1,121 @@
+# ITNC Talabat–Talebaat API
+
+Hono API for internal ITNC members.
+
+## Run
+
+Copy `.env.example` to `.env` and fill in every value. Then:
+
+```sh
+npm install
+npm run create-member -- 30471001 counselor "Sana Ali"
+npm run dev
+```
+
+The API runs at `http://127.0.0.1:8787`. `create-member` prompts for the password.
+
+`npm test` runs the suite. The MySQL tests use `DATABASE_URL` and remove their rows; they are skipped when that variable is unset.
+
+For deployment, set `DATABASE_URL`, `SESSION_SECRET`, and `ITS_API_KEY` as Worker secrets. Non-local MySQL hosts are connected over TLS.
+
+## Auth contract
+
+`POST /api/auth/login` with `Content-Type: application/json`
+
+```json
+{ "its": 30471001, "password": "..." }
+```
+
+`its` is an 8-digit JSON integer. `password` is 1–128 characters.
+
+`200` sets a signed 8-hour `session` cookie (`HttpOnly`, `Secure`, `SameSite=Strict`):
+
+```json
+{ "member": { "its": 30471001, "name": "Sana Ali", "role": "counselor" } }
+```
+
+`GET /api/auth/me` returns the same body for a valid session, or `401`.
+
+`POST /api/auth/logout` clears the session cookie and returns `204`.
+
+Every `POST` and `PATCH` requires `Content-Type: application/json`.
+
+Errors use `{ "error": { "code": "...", "message": "..." } }`.
+
+| Status | Code | Cause |
+|---|---|---|
+| 400 | `invalid_input` | Malformed body or non-JSON request |
+| 401 | `invalid_credentials` | Unknown ITS ID or wrong password |
+| 401 | `unauthenticated` | Missing, invalid, or expired session |
+| 403 | `account_inactive` | Inactive member or unknown role |
+| 403 | `forbidden` | Role is not allowed |
+| 404 | `not_found` | Unknown route or inaccessible candidate |
+| 409 | `already_registered` | Candidate already exists |
+| 409 | `already_member` | ITS ID is already a member |
+| 409 | `not_pending` | Candidate is not waiting for review |
+| 500 | `server_error` | Unexpected failure |
+| 502 | `its_unavailable` | ITS API could not be reached |
+
+Roles: `mudaresat`, `counselor`, `admin`, `super_admin`.
+
+`member.password_hash` stores `pbkdf2$100000$<salt>$<hash>` (PBKDF2-SHA256, base64), created by `hashPassword`.
+
+`createApp(deps)` takes the dependencies wired in `src/index.js` and expects `findMember(its)` to return `null` or `{ its, name, role, isActive, passwordHash }`.
+
+`requireMember(deps)` protects a route and sets `c.get('member')` to `{ its, name, role }`.
+
+## Candidate contract
+
+All candidate routes require a session.
+
+- `mudaresat` sees candidates they registered (`registered_byITS`), without `memberIts`, `memberName`, or `memberRemarks`.
+- `counselor` sees candidates assigned to them (`member_ITS`).
+- `admin` and `super_admin` see every candidate.
+
+`GET /api/candidates?q=&status=` returns `{ "candidates": [...] }`, newest first. `q` searches name, ITS ID, and watan. `status` is `pending`, `returned`, or `approved`.
+
+`GET /api/candidates/:its` returns `{ "candidate": { ... } }` with the full `mumin` and `candidate` details, or `404` when the candidate is missing or inaccessible. Counselor and admin detail responses include `activity`, newest first: a `registered` entry, then `updated` entries from profile and review changes. Mudaresat detail responses omit `activity`.
+
+`reviewStatus` is returned by name and stored as its index in `REVIEW_STATUSES` (`src/reviewStatus.js`). `gender` is `0` for male, `1` for female, or `null`.
+
+`GET /api/its/:its` returns `{ "mumin": { ... } }` from the ITS API for a candidate who is not yet registered.
+
+`POST /api/candidates` takes `its` plus optional profile fields, saves the ITS details to `mumin`, and returns `201` with the new `pending` candidate.
+
+`POST /api/candidates/:its/followups` adds a follow-up and returns `201`. The body can include `conversation`, `communication` (up to 20 characters), `newChallenge`, `mindset`, and an optional 8-digit `preferredIts`; at least one field is required. `GET /api/candidates/:its` includes `followups`, newest first. Earlier follow-ups are never replaced. Mudaresat responses omit the follow-up author ITS.
+
+`GET /api/match-candidates` returns `{ "candidates": [{ "its", "nameEn", "nameAr", "gender" }] }` for counselors and admins, so a pair can be chosen outside the signed-in member's own candidate list.
+
+`POST /api/candidates/:its/matchmaking` takes `{ "toIts", "status" }` and returns `201`. `status` is required and up to 20 characters. The other candidate must exist and must not be the same person. `fromMemberIts` is the signed-in member; `toMemberIts` is the other candidate's assigned counselor, or `null`. `GET /api/candidates/:its` includes `matchmaking` for counselors and admins, newest first, when the candidate is either side of the pair. Earlier records are never replaced. Mudaresat cannot list match candidates, add matchmaking records, or see matchmaking history.
+
+`PATCH /api/candidates/:its` updates profile fields. An edit by `mudaresat`, or any edit of a `returned` candidate, sets it back to `pending`.
+
+`POST /api/candidates/:its/approve` takes `{ "counselorIts": 30471001 }` and assigns an active counselor.
+
+`POST /api/candidates/:its/return` sends the candidate back for correction.
+
+Both review routes are for admins and only apply to `pending` candidates.
+
+`GET /api/counselors` returns `{ "counselors": [{ "its", "name" }] }` for admins.
+
+Profile fields: `branch`, `darajah`, `motherName`, `qualification`, `about`, `hobbies`, `spousePreferences`, `parentsView`, and `memberRemarks` (not for `mudaresat`). `null` or an empty string clears a field.
+
+The `profile_update` trigger records the editor from the `@updated_byITS` session variable.
+
+## Member contract
+
+All member routes require a session. Mudaresat cannot use them.
+
+`GET /api/members?q=` returns `{ "members": [{ "its", "name", "role", "isActive", "phone", "email" }] }` for counselors, admins, and super admins. `q` searches name and ITS ID. Passwords are never returned.
+
+`GET /api/members/lookup/:its` returns `{ "mumin": { ... } }` from the ITS API for admins, or `409` if that ITS ID is already a member.
+
+`POST /api/members` takes `{ "its", "role", "password" }` and returns `201`. Admins can assign `mudaresat` or `counselor`. Super admins can also assign `admin`. Super admin accounts are not created here.
+
+`PATCH /api/members/:its` takes `{ "isActive": true|false }`. Admins can change counselors and mudaresat. Super admins can also change admins. A member cannot change their own account, and super admin accounts cannot be changed here.
+
+## Report contract
+
+`GET /api/reports` is for super admins. Optional filters: `from`, `to` (`YYYY-MM-DD`), `gender` (`0` Talabat, `1` Talebaat), `reviewStatus`, `matchStatus`, `watan`, and `memberIts`.
+
+The response is `{ "report": { "from", "to", "totals", "review", "matchmaking", "handled", "activity" } }`. Candidate totals use the date range on registration date. Current matchmaking status is the latest pair record for that candidate, or `None`. Activity counts registrations, follow-ups, matchmaking records, and profile updates in the same date range. Reports do not include candidate names or contact details. Export is not included.
