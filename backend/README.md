@@ -16,6 +16,8 @@ The API runs at `http://127.0.0.1:8787`. `create-member` prompts for the passwor
 
 `npm test` runs the suite. The MySQL tests use `DATABASE_URL` and remove their rows; they are skipped when that variable is unset.
 
+The database schema is in `ajdb.sql`.
+
 For deployment, set `DATABASE_URL`, `SESSION_SECRET`, and `ITS_API_KEY` as Worker secrets. Non-local MySQL hosts are connected over TLS.
 
 ## Auth contract
@@ -68,7 +70,7 @@ Roles: `mudaresat`, `counselor`, `admin`, `super_admin`.
 
 All candidate routes require a session.
 
-- `mudaresat` sees candidates they registered (`registered_byITS`), without `memberIts`, `memberName`, or `memberRemarks`.
+- `mudaresat` sees candidates they registered (`registered_byITS`), without `memberIts`, `memberName`, or `mmStatus`.
 - `counselor` sees candidates assigned to them (`member_ITS`).
 - `admin` and `super_admin` see every candidate.
 
@@ -76,7 +78,7 @@ All candidate routes require a session.
 
 `GET /api/candidates/:its` returns `{ "candidate": { ... } }` with the full `mumin` and `candidate` details, or `404` when the candidate is missing or inaccessible. Counselor and admin detail responses include `activity`, newest first: a `registered` entry, then `updated` entries from profile and review changes. Mudaresat detail responses omit `activity`.
 
-`reviewStatus` is returned by name and stored as its index in `REVIEW_STATUSES` (`src/reviewStatus.js`). `gender` is `0` for male, `1` for female, or `null`.
+`reviewStatus` is returned by name and stored in `candidate.reg_status` as its index in `REVIEW_STATUSES` (`src/reviewStatus.js`). `mmStatus` is `Available` when the candidate's latest matchmaking status is missing, `1`, or `2`, and `Not Available` when it is `3`, `4`, or `5`. `gender` is `0` for male, `1` for female, or `null`.
 
 `GET /api/its/:its` returns `{ "mumin": { ... } }` from the ITS API for a candidate who is not yet registered.
 
@@ -86,7 +88,7 @@ All candidate routes require a session.
 
 `GET /api/match-candidates` returns `{ "candidates": [{ "its", "nameEn", "nameAr", "gender" }] }` for counselors and admins, so a pair can be chosen outside the signed-in member's own candidate list.
 
-`POST /api/candidates/:its/matchmaking` takes `{ "toIts", "status" }` and returns `201`. `status` is required and up to 20 characters. The other candidate must exist and must not be the same person. `fromMemberIts` is the signed-in member; `toMemberIts` is the other candidate's assigned counselor, or `null`. `GET /api/candidates/:its` includes `matchmaking` for counselors and admins, newest first, when the candidate is either side of the pair. Earlier records are never replaced. Mudaresat cannot list match candidates, add matchmaking records, or see matchmaking history.
+`POST /api/candidates/:its/matchmaking` takes `{ "toIts", "status" }` and returns `201`. `status` is a JSON integer `1`–`5`: `1` Available, `2` Shortlisted, `3` Pending Meeting Request, `4` Accepted Meeting Request, `5` Nisbat Done. Saving a record refreshes `mmStatus` for both candidates. The other candidate must exist and must not be the same person. `fromMemberIts` is the signed-in member; `toMemberIts` is the other candidate's assigned counselor, or `null`. `GET /api/candidates/:its` includes `matchmaking` for counselors and admins, newest first, when the candidate is either side of the pair. Earlier records are never replaced. Mudaresat cannot list match candidates, add matchmaking records, or see matchmaking history.
 
 `PATCH /api/candidates/:its` updates profile fields. An edit by `mudaresat`, or any edit of a `returned` candidate, sets it back to `pending`.
 
@@ -98,7 +100,7 @@ Both review routes are for admins and only apply to `pending` candidates.
 
 `GET /api/counselors` returns `{ "counselors": [{ "its", "name" }] }` for admins.
 
-Profile fields: `branch`, `darajah`, `motherName`, `qualification`, `about`, `hobbies`, `spousePreferences`, `parentsView`, and `memberRemarks` (not for `mudaresat`). `null` or an empty string clears a field.
+Profile fields: `branch`, `darajah`, `motherName`, `qualification`, `about`, `hobbies`, `spousePreferences`, and `parentsView`. `null` or an empty string clears a field.
 
 The `profile_update` trigger records the editor from the `@updated_byITS` session variable.
 
@@ -116,6 +118,6 @@ All member routes require a session. Mudaresat cannot use them.
 
 ## Report contract
 
-`GET /api/reports` is for super admins. Optional filters: `from`, `to` (`YYYY-MM-DD`), `gender` (`0` Talabat, `1` Talebaat), `reviewStatus`, `matchStatus`, `watan`, and `memberIts`.
+`GET /api/reports` is for super admins. Optional filters: `from`, `to` (`YYYY-MM-DD`), `gender` (`0` Talabat, `1` Talebaat), `reviewStatus`, `matchStatus` (`1`–`5` or `None`), `watan`, and `memberIts`.
 
 The response is `{ "report": { "from", "to", "totals", "review", "matchmaking", "handled", "activity" } }`. Candidate totals use the date range on registration date. Current matchmaking status is the latest pair record for that candidate, or `None`. Activity counts registrations, follow-ups, matchmaking records, and profile updates in the same date range. Reports do not include candidate names or contact details. Export is not included.

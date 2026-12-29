@@ -447,7 +447,7 @@ Each status-history record should contain:
 - Date and time
 - Reason or note, where entered
 
-The actual matchmaking status options have not been provided yet. They should be supplied by ITNC and displayed consistently in filters, candidate lists, dashboards, and reports.
+Matchmaking status options are `1` Available, `2` Shortlisted, `3` Pending Meeting Request, `4` Accepted Meeting Request, and `5` Nisbat Done. Display them consistently in filters, candidate lists, dashboards, and reports.
 
 ## 11. Candidate Search flow
 
@@ -695,7 +695,7 @@ The frontend flow can be designed now, but the following business rules should b
 2. **Counselor search access:** The proposed default is that Counselors can search only candidates assigned to them. Confirm whether any broader access is required.
 3. **Mudaresat registration corrections:** When Admin returns a registration for correction, the Mudaresat member who registered it should be able to edit that candidate's profile and resubmit it. Confirm whether any specific fields become locked after approval.
 4. **Approval actions:** Can Admin reject a registration, or should the reviewer only approve it or return it for correction?
-5. **Candidate statuses:** What are the exact matchmaking status options and are any role-specific?
+5. **Candidate statuses:** Matchmaking uses `1` Available, `2` Shortlisted, `3` Pending Meeting Request, `4` Accepted Meeting Request, and `5` Nisbat Done. Confirm whether any of these are role-specific.
 6. **Registration form:** What are the final fields, which are mandatory, and which can be edited after approval?
 7. **Follow-up fields:** Confirm whether conversation, communication, challenge, mindset, and preferred ITS remain the full follow-up record.
 8. **Member removal:** Should members be deactivated instead of permanently deleted? Deactivation is recommended so history remains intact.

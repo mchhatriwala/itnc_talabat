@@ -133,7 +133,7 @@ All roles can log out. Mudaresat members see only the Log Out action in their ac
 
 ## Current documentation status
 
-This repository documentation describes the intended product and frontend flow. It is not an implementation guide for existing endpoints or database migrations. Before development, confirm the login method, final candidate registration fields, allowed approval actions, matchmaking status list, member deactivation rules, report export formats, and notification requirements.
+This repository documentation describes the intended product and frontend flow. It is not an implementation guide for existing endpoints or database migrations. Before development, confirm the login method, final candidate registration fields, allowed approval actions, member deactivation rules, report export formats, and notification requirements.
 
 ## Out of scope
 

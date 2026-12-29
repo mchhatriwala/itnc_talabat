@@ -17,7 +17,7 @@ Items marked **needs ITNC** cannot be finished until the decision is confirmed.
 ### Needs ITNC
 
 - **Photos.** Store and serve `{ITSId}.png`, `{ITSId}_main.png`, and `{ITSId}_full.png`. Fetch the ITS photo. No photo routes or storage exist.
-- **Matchmaking status list.** Replace free-text status, max 20 characters, with the official options. Store previous status, new status, and an optional note if the process requires them.
+- **Matchmaking notes.** Status values `1`–`5` are stored. Add an optional note only if the process requires it.
 - **Report export.** Add export only for the approved formats and permitted fields.
 - **Notifications.** Notify the registering member on approve or return, and notify a counselor on assignment.
 - **Password recovery and change.** Add forgot-password and change-password APIs only if ITNC wants application-managed recovery. Login currently uses ITS ID and password only.
@@ -45,7 +45,7 @@ Items marked **needs ITNC** cannot be finished until the decision is confirmed.
 ### Needs ITNC
 
 - **Photos.** Replace local demo previews with stored ITS, main, and full photos.
-- **Matchmaking statuses.** Replace free-text status entry with the official list on the candidate page, filters, dashboards, and reports.
+- **Matchmaking list filters and dashboards.** Candidate detail and reports already use statuses `1`–`5`. Add the same list to filters and dashboards when those screens are built.
 - **Report export.** Add export on the Reports page only after formats and allowed fields are approved.
 - **Notifications.** Show in-app or other approved notices after approval, return, or assignment.
 - **My Profile, Change Password, Forgot Password.** Add these only if ITNC wants them. Mudaresat should still see Log Out only.
