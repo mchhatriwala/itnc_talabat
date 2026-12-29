@@ -45,6 +45,8 @@ CREATE TABLE member (
 CREATE TABLE candidate (
   ITS                 INT UNSIGNED PRIMARY KEY,
   member_ITS          INT UNSIGNED,
+  registered_byITS    INT UNSIGNED,
+  review_status       TINYINT UNSIGNED NOT NULL DEFAULT 0,
   branch              VARCHAR(20),
   darajah             SMALLINT UNSIGNED,
   mother_name         VARCHAR(50),
@@ -56,7 +58,8 @@ CREATE TABLE candidate (
   member_remarks      TEXT,
   date_created        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (ITS)        REFERENCES mumin(ITS),
-  FOREIGN KEY (member_ITS) REFERENCES member(ITS)
+  FOREIGN KEY (member_ITS) REFERENCES member(ITS),
+  FOREIGN KEY (registered_byITS) REFERENCES member(ITS)
 );
 
 CREATE TABLE matchmaking (
@@ -79,22 +82,24 @@ CREATE TABLE profile_update (
   date_created        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   candidate_ITS       INT UNSIGNED NOT NULL,
   member_ITS          INT UNSIGNED,
+  updated_byITS    INT UNSIGNED,
   changes_made        JSON         NOT NULL,
   FOREIGN KEY (candidate_ITS) REFERENCES candidate(ITS) ON DELETE CASCADE,
-  FOREIGN KEY (member_ITS)    REFERENCES member(ITS)    ON DELETE SET NULL
+  FOREIGN KEY (member_ITS)    REFERENCES member(ITS)    ON DELETE SET NULL,
+  FOREIGN KEY (updated_byITS) REFERENCES member(ITS)
 );
 
 CREATE TABLE followup (
   id                  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  member_ITS          INT UNSIGNED,
-  candidate_ITS       INT UNSIGNED UNIQUE,
+  changes_madebyITS   INT UNSIGNED,
+  candidate_ITS       INT UNSIGNED NOT NULL,
   conversation        TEXT,
   communication       VARCHAR(20),
   new_challenge       TEXT,
   mindset             TEXT,
   preferred_ITS          INT UNSIGNED,
   date_created        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (member_ITS)    REFERENCES member(ITS),
+  FOREIGN KEY (changes_madebyITS) REFERENCES member(ITS),
   FOREIGN KEY (candidate_ITS) REFERENCES candidate(ITS)
 );
 
@@ -148,8 +153,8 @@ BEGIN
     END IF;
 
     IF JSON_LENGTH(diff) > 0 THEN
-        INSERT INTO profile_update (candidate_ITS, member_ITS, changes_made)
-        VALUES (NEW.ITS, NEW.member_ITS, diff);
+        INSERT INTO profile_update (candidate_ITS, member_ITS, updated_byITS, changes_made)
+        VALUES (NEW.ITS, NEW.member_ITS, @updated_byITS, diff);
     END IF;
 END//
 
