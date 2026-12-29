@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { candidateName, candidatePlace, formatDateTime, isAdmin, reviewLabels } from '../data/demoData'
 import Badge from '../components/Badge'
 import SchemaFields from '../components/SchemaFields'
@@ -12,6 +13,13 @@ const activityText = item => item.type === 'registered' ? 'Registered'
   : Object.entries(item.changes ?? {}).map(([field, change]) => `${activityLabels[field] ?? field}: ${activityValue(field, change.old)} → ${activityValue(field, change.new)}`).join(' · ')
 
 export default function CandidateDetail({ candidate, candidates, counselors, busy, role, profile, setProfile, editing, setEditing, assignTo, setAssignTo, matchDraft, setMatchDraft, followupDraft, setFollowupDraft, onBack, onSaveProfile, onApprove, onReturn, onSaveMatch, onSaveFollowup }) {
+  const [historyOpen, setHistoryOpen] = useState(false)
+  useEffect(() => {
+    if (!historyOpen) return
+    const closeOnEscape = event => { if (event.key === 'Escape') setHistoryOpen(false) }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [historyOpen])
   const canWork = role !== 'Mudaresat'
   return <>
     <button className="back" onClick={onBack}>← Back to {role === 'Mudaresat' ? 'my registrations' : 'candidates'}</button>
@@ -33,8 +41,8 @@ export default function CandidateDetail({ candidate, candidates, counselors, bus
         <label className="field">Preferred ITS<input inputMode="numeric" pattern="[1-9][0-9]{7}" maxLength="8" value={followupDraft.preferredIts} onChange={e => setFollowupDraft({ ...followupDraft, preferredIts: e.target.value })} placeholder="Optional 8-digit ITS"/></label>
         <button className="primary" disabled={busy} onClick={onSaveFollowup}>Save follow-up</button>
       </div>
-      <h3>Follow-up history</h3>
-      {candidate.followups?.length ? <ol className="question-history">{candidate.followups.map(item => <li key={item.id}><p>{[item.conversation, item.newChallenge, item.mindset].filter(Boolean).join(' · ') || item.communication || `Preferred ITS ${item.preferredIts}`}</p><small>{item.memberIts != null && <>Member ITS {item.memberIts} · </>}{formatDateTime(item.dateCreated)}{item.communication ? ` · ${item.communication}` : ''}{item.preferredIts ? ` · Preferred ITS ${item.preferredIts}` : ''}</small></li>)}</ol> : <p className="empty-inline">No follow-up entries yet.</p>}
+      <div className="history-heading"><h3>Follow-up records</h3><button className="secondary" onClick={() => setHistoryOpen(true)}>View previous follow-up records</button></div>
+      {historyOpen && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setHistoryOpen(false) }}><section className="history-modal" role="dialog" aria-modal="true" aria-labelledby="followup-history-title"><div className="modal-head"><div><p className="eyebrow">ITS {candidate.its}</p><h2 id="followup-history-title">Follow-up history</h2></div><button className="modal-close" aria-label="Close follow-up history" onClick={() => setHistoryOpen(false)}>×</button></div>{candidate.followups?.length ? <ol className="question-history">{candidate.followups.map(item => <li key={item.id}><p>{item.conversation || 'No conversation summary'}</p>{item.communication && <p><strong>Communication:</strong> {item.communication}</p>}{item.newChallenge && <p><strong>New challenge:</strong> {item.newChallenge}</p>}{item.mindset && <p><strong>Mindset:</strong> {item.mindset}</p>}{item.preferredIts && <p><strong>Preferred ITS:</strong> {item.preferredIts}</p>}<small>{item.memberIts != null && <>Member ITS {item.memberIts} · </>}{formatDateTime(item.dateCreated)}</small></li>)}</ol> : <p className="empty-inline">No previous follow-up records.</p>}</section></div>}
       {canWork && <><h3>Activity history</h3>{candidate.activity?.length ? <ol className="question-history">{candidate.activity.map(item => <li key={item.id}><p>{activityText(item)}</p><small>{item.memberName || (item.memberIts != null && `Member ITS ${item.memberIts}`) || 'Unknown member'}{item.memberName && item.memberIts != null ? ` · ITS ${item.memberIts}` : ''} · {formatDateTime(item.dateCreated)}</small></li>)}</ol> : <p className="empty-inline">No activity entries yet.</p>}</>}
     </section>
     </div>
