@@ -1,0 +1,13 @@
+{
+  "name": "itnc-talabat-api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --env-file-if-exists=.env --test",
+    "create-member": "node --env-file=.env scripts/create-member.js"
+  },
+  "dependencies": { "hono": "^5.0.6", "mysql2": "^3.27.0" },
+  "devDependencies": { "wrangler": "^4.177.0" }
+}
