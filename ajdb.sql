@@ -5,7 +5,7 @@ CREATE DATABASE IF NOT EXISTS ajdb
 USE ajdb;
 
 -- Drop child tables first to avoid foreign key constraint errors
-DROP TABLE IF EXISTS followup, profile_update, matchmaking, candidate, member, mumin, _jamaat;
+DROP TABLE IF EXISTS followup, profile_update, matchmaking, matchmaking_status, candidate, member, mumin, _jamaat;
 
 CREATE TABLE _jamaat (
   jamaat_id        SMALLINT UNSIGNED PRIMARY KEY,
@@ -46,7 +46,8 @@ CREATE TABLE candidate (
   ITS                 INT UNSIGNED PRIMARY KEY,
   member_ITS          INT UNSIGNED,
   registered_byITS    INT UNSIGNED,
-  review_status       TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  reg_status          TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  mm_status           VARCHAR(20) NOT NULL DEFAULT 'Available' CHECK (mm_status IN ('Available', 'Not Available')),
   branch              VARCHAR(20),
   darajah             SMALLINT UNSIGNED,
   mother_name         VARCHAR(50),
@@ -55,12 +56,23 @@ CREATE TABLE candidate (
   hobbies             TEXT,
   spouse_preferences  TEXT,
   parents_view        TEXT,
-  member_remarks      TEXT,
   date_created        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (ITS)        REFERENCES mumin(ITS),
   FOREIGN KEY (member_ITS) REFERENCES member(ITS),
   FOREIGN KEY (registered_byITS) REFERENCES member(ITS)
 );
+
+CREATE TABLE matchmaking_status (
+  id      TINYINT UNSIGNED PRIMARY KEY,
+  status  VARCHAR(50) NOT NULL
+);
+
+INSERT INTO matchmaking_status (id, status) VALUES
+  (1, 'Available'),
+  (2, 'Shortlisted'),
+  (3, 'Pending Meeting Request'),
+  (4, 'Accepted Meeting Request'),
+  (5, 'Nisbat Done');
 
 CREATE TABLE matchmaking (
   matchmaking_id     INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -68,13 +80,15 @@ CREATE TABLE matchmaking (
   from_member_ITS    INT UNSIGNED,
   to_candidate_ITS   INT UNSIGNED NOT NULL,
   to_member_ITS      INT UNSIGNED,
-  matchmaking_status VARCHAR(20)  NOT NULL,
+  matchmaking_status TINYINT UNSIGNED NOT NULL,
   date_created       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (from_candidate_ITS) REFERENCES candidate(ITS),
   FOREIGN KEY (from_member_ITS)    REFERENCES member(ITS),
   FOREIGN KEY (to_candidate_ITS)   REFERENCES candidate(ITS),
   FOREIGN KEY (to_member_ITS)      REFERENCES member(ITS),
-  CHECK (from_candidate_ITS <> to_candidate_ITS)
+  FOREIGN KEY (matchmaking_status) REFERENCES matchmaking_status(id),
+  CHECK (from_candidate_ITS <> to_candidate_ITS),
+  CHECK (matchmaking_status BETWEEN 1 AND 5)
 );
 
 CREATE TABLE profile_update (
@@ -116,6 +130,10 @@ BEGIN
         SET diff = JSON_SET(diff, '$.member_ITS', JSON_OBJECT('old', OLD.member_ITS, 'new', NEW.member_ITS));
     END IF;
 
+    IF NOT (OLD.mm_status <=> NEW.mm_status) THEN
+        SET diff = JSON_SET(diff, '$.mm_status', JSON_OBJECT('old', OLD.mm_status, 'new', NEW.mm_status));
+    END IF;
+
     IF NOT (OLD.branch <=> NEW.branch) THEN
         SET diff = JSON_SET(diff, '$.branch', JSON_OBJECT('old', OLD.branch, 'new', NEW.branch));
     END IF;
@@ -146,10 +164,6 @@ BEGIN
 
     IF NOT (OLD.parents_view <=> NEW.parents_view) THEN
         SET diff = JSON_SET(diff, '$.parents_view', JSON_OBJECT('old', OLD.parents_view, 'new', NEW.parents_view));
-    END IF;
-
-    IF NOT (OLD.member_remarks <=> NEW.member_remarks) THEN
-        SET diff = JSON_SET(diff, '$.member_remarks', JSON_OBJECT('old', OLD.member_remarks, 'new', NEW.member_remarks));
     END IF;
 
     IF JSON_LENGTH(diff) > 0 THEN
