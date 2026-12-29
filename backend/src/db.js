@@ -1,4 +1,5 @@
 import { createConnection } from 'mysql2/promise'
+import { matchStatusName, mmStatusFor } from './matchStatus.js'
 
 const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
 
@@ -60,15 +61,15 @@ export async function updateMember(db, its, { isActive }) {
 }
 
 const SUMMARY = `c.ITS AS its, m.name_en AS nameEn, m.name_ar AS nameAr, m.age, m.gender + 0 AS gender, m.watan,
-  c.branch, c.review_status AS reviewStatus, c.member_ITS AS memberIts, c.registered_byITS AS registeredByIts,
+  c.branch, c.reg_status AS reviewStatus, c.mm_status AS mmStatus, c.member_ITS AS memberIts, c.registered_byITS AS registeredByIts,
   c.date_created AS dateCreated`
 
 const DETAIL = `${SUMMARY}, m.height, m.marital_status AS maritalStatus, m.jamaat_id AS jamaatId, j.jamaat, j.jamiyat,
   m.address, m.phone, m.email, m.whatsapp, m.last_synced_at AS lastSyncedAt, m.date_created AS muminDateCreated, c.darajah, c.mother_name AS motherName,
   c.qualification, c.about, c.hobbies, c.spouse_preferences AS spousePreferences, c.parents_view AS parentsView,
-  c.member_remarks AS memberRemarks, COALESCE(a.name_en, a.name_ar) AS memberName`
+  COALESCE(a.name_en, a.name_ar) AS memberName`
 
-const FILTERS = { its: 'c.ITS', memberIts: 'c.member_ITS', registeredByIts: 'c.registered_byITS', reviewStatus: 'c.review_status' }
+const FILTERS = { its: 'c.ITS', memberIts: 'c.member_ITS', registeredByIts: 'c.registered_byITS', reviewStatus: 'c.reg_status' }
 
 function filterClause(filter) {
   const entries = Object.entries(FILTERS).filter(([key]) => filter[key] !== undefined)
@@ -102,9 +103,9 @@ const MUMIN_COLUMNS = {
 }
 
 const CANDIDATE_COLUMNS = {
-  memberIts: 'member_ITS', registeredByIts: 'registered_byITS', reviewStatus: 'review_status', branch: 'branch', darajah: 'darajah',
+  memberIts: 'member_ITS', registeredByIts: 'registered_byITS', reviewStatus: 'reg_status', mmStatus: 'mm_status', branch: 'branch', darajah: 'darajah',
   motherName: 'mother_name', qualification: 'qualification', about: 'about', hobbies: 'hobbies',
-  spousePreferences: 'spouse_preferences', parentsView: 'parents_view', memberRemarks: 'member_remarks',
+  spousePreferences: 'spouse_preferences', parentsView: 'parents_view',
 }
 
 const candidateEntries = fields => Object.entries(fields).map(([key, value]) => [CANDIDATE_COLUMNS[key], value])
@@ -171,21 +172,42 @@ export async function listMatchmaking(db, its) {
     `SELECT matchmaking_id AS id, date_created AS dateCreated,
             from_candidate_ITS AS fromCandidateIts, from_member_ITS AS fromMemberIts,
             to_candidate_ITS AS toCandidateIts, to_member_ITS AS toMemberIts,
-            matchmaking_status AS status
+            matchmaking_status + 0 AS status
      FROM matchmaking WHERE from_candidate_ITS = ? OR to_candidate_ITS = ?
      ORDER BY date_created DESC, matchmaking_id DESC`,
     [its, its],
   )
-  return rows
+  return rows.map(row => ({ ...row, status: Number(row.status) }))
+}
+
+async function refreshMmStatus(db, its, editorIts) {
+  const [[row]] = await db.execute(
+    `SELECT matchmaking_status + 0 AS status FROM matchmaking
+     WHERE from_candidate_ITS = ? OR to_candidate_ITS = ?
+     ORDER BY date_created DESC, matchmaking_id DESC LIMIT 1`,
+    [its, its],
+  )
+  const mmStatus = mmStatusFor(row ? Number(row.status) : null)
+  await db.execute('SET @updated_byITS = ?', [editorIts])
+  await db.execute('UPDATE candidate SET mm_status = ? WHERE ITS = ?', [mmStatus, its])
 }
 
 export async function createMatchmaking(db, record) {
-  const [result] = await db.execute(
-    `INSERT INTO matchmaking (from_candidate_ITS, from_member_ITS, to_candidate_ITS, to_member_ITS, matchmaking_status)
-     VALUES (?, ?, ?, ?, ?)`,
-    [record.fromCandidateIts, record.fromMemberIts, record.toCandidateIts, record.toMemberIts, record.status],
-  )
-  return (await listMatchmaking(db, record.fromCandidateIts)).find(item => item.id === result.insertId)
+  await db.beginTransaction()
+  try {
+    const [result] = await db.execute(
+      `INSERT INTO matchmaking (from_candidate_ITS, from_member_ITS, to_candidate_ITS, to_member_ITS, matchmaking_status)
+       VALUES (?, ?, ?, ?, ?)`,
+      [record.fromCandidateIts, record.fromMemberIts, record.toCandidateIts, record.toMemberIts, record.status],
+    )
+    await refreshMmStatus(db, record.fromCandidateIts, record.fromMemberIts)
+    await refreshMmStatus(db, record.toCandidateIts, record.fromMemberIts)
+    await db.commit()
+    return (await listMatchmaking(db, record.fromCandidateIts)).find(item => item.id === result.insertId)
+  } catch (error) {
+    await db.rollback()
+    throw error
+  }
 }
 
 export async function listMatchCandidates(db) {
@@ -245,12 +267,12 @@ export async function readReport(db, filter) {
   const params = []
   const where = inRange('c.date_created', filter, params)
   if (filter.gender !== undefined) { where.push('m.gender = ?'); params.push(filter.gender) }
-  if (filter.reviewStatus !== undefined) { where.push('c.review_status = ?'); params.push(filter.reviewStatus) }
+  if (filter.reviewStatus !== undefined) { where.push('c.reg_status = ?'); params.push(filter.reviewStatus) }
   if (filter.watan) { where.push('m.watan = ?'); params.push(filter.watan) }
   if (filter.memberIts) { where.push('c.member_ITS = ?'); params.push(filter.memberIts) }
 
   const [rows] = await db.execute(
-    `SELECT c.ITS AS its, m.gender + 0 AS gender, c.review_status AS reviewStatus, c.member_ITS AS memberIts,
+    `SELECT c.ITS AS its, m.gender + 0 AS gender, c.reg_status AS reviewStatus, c.member_ITS AS memberIts,
             COALESCE(a.name_en, a.name_ar) AS memberName,
             (SELECT matchmaking_status FROM matchmaking mm
              WHERE mm.from_candidate_ITS = c.ITS OR mm.to_candidate_ITS = c.ITS
@@ -261,8 +283,13 @@ export async function readReport(db, filter) {
     params,
   )
   const candidates = rows
-    .map(row => ({ ...row, gender: row.gender === null ? null : Number(row.gender), matchStatus: row.matchStatus || 'None' }))
-    .filter(row => !filter.matchStatus || row.matchStatus === filter.matchStatus)
+    .map(row => ({
+      ...row,
+      gender: row.gender === null ? null : Number(row.gender),
+      matchStatus: row.matchStatus == null ? 'None' : matchStatusName(Number(row.matchStatus)),
+      matchStatusId: row.matchStatus == null ? null : Number(row.matchStatus),
+    }))
+    .filter(row => !filter.matchStatus || (filter.matchStatus === 'None' ? row.matchStatusId == null : row.matchStatusId === filter.matchStatus))
 
   const countBy = (list, key) => Object.entries(list.reduce((counts, item) => {
     counts[item[key]] = (counts[item[key]] ?? 0) + 1

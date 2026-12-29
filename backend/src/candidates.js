@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { isValidIts, requireMember } from './auth.js'
 import { fail } from './http.js'
+import { isMatchStatus } from './matchStatus.js'
 import { REVIEW_STATUS, REVIEW_STATUSES } from './reviewStatus.js'
 
 const ITS_PARAM = ':its{[1-9][0-9]{7}}'
@@ -11,7 +12,7 @@ const scopeFor = ({ its, role }) => ({
 }[role] ?? {})
 
 const publicCandidate = (candidate, member) => {
-  const { memberIts, memberName, memberRemarks, ...rest } = candidate
+  const { memberIts, memberName, mmStatus, ...rest } = candidate
   const visible = member.role === 'mudaresat' ? rest : candidate
   return { ...visible, reviewStatus: REVIEW_STATUSES[candidate.reviewStatus] ?? null }
 }
@@ -21,9 +22,9 @@ const publicFollowups = (followups, member) => followups.map(({ memberIts, ...fo
 ))
 
 const CHANGE_FIELDS = {
-  member_ITS: 'memberIts', review_status: 'reviewStatus', branch: 'branch', darajah: 'darajah',
-  mother_name: 'motherName', qualification: 'qualification', about: 'about', hobbies: 'hobbies',
-  spouse_preferences: 'spousePreferences', parents_view: 'parentsView', member_remarks: 'memberRemarks',
+  member_ITS: 'memberIts', review_status: 'reviewStatus', reg_status: 'reviewStatus', mm_status: 'mmStatus',
+  branch: 'branch', darajah: 'darajah', mother_name: 'motherName', qualification: 'qualification', about: 'about',
+  hobbies: 'hobbies', spouse_preferences: 'spousePreferences', parents_view: 'parentsView',
 }
 
 const publicChanges = changes => Object.fromEntries(Object.entries(changes ?? {}).flatMap(([column, change]) => {
@@ -40,10 +41,10 @@ const publicActivity = (candidate, updates) => [
 
 const TEXT_FIELDS = {
   branch: 20, motherName: 50, qualification: 10_000, about: 10_000, hobbies: 10_000,
-  spousePreferences: 10_000, parentsView: 10_000, memberRemarks: 10_000,
+  spousePreferences: 10_000, parentsView: 10_000,
 }
 
-function parseProfile(body, member) {
+function parseProfile(body) {
   const profile = {}
   for (const [key, value] of Object.entries(body)) {
     if (key === 'darajah') {
@@ -51,7 +52,7 @@ function parseProfile(body, member) {
       profile.darajah = value
       continue
     }
-    if (!Object.hasOwn(TEXT_FIELDS, key) || (key === 'memberRemarks' && member.role === 'mudaresat')) return null
+    if (!Object.hasOwn(TEXT_FIELDS, key)) return null
     if (value !== null && (typeof value !== 'string' || value.trim().length > TEXT_FIELDS[key])) return null
     profile[key] = value?.trim() || null
   }
@@ -121,7 +122,7 @@ export function candidateRoutes(deps) {
   routes.post('/candidates', signedIn, async c => {
     const member = c.get('member')
     const { its, ...fields } = (await readBody(c)) ?? {}
-    const profile = isValidIts(its) && parseProfile(fields, member)
+    const profile = isValidIts(its) && parseProfile(fields)
     if (!profile) return invalidProfile(c)
 
     const { mumin, error } = await lookup(c, its)
@@ -174,9 +175,9 @@ export function candidateRoutes(deps) {
     if (member.role === 'mudaresat') return fail(c, 403, 'forbidden', 'Only counselors and admins can do this.')
 
     const body = (await readBody(c)) ?? {}
-    const status = typeof body.status === 'string' ? body.status.trim() : ''
+    const status = body.status
     const toIts = body.toIts
-    if (Object.keys(body).some(key => key !== 'toIts' && key !== 'status') || !isValidIts(toIts) || toIts === its || !status || status.length > 20) {
+    if (Object.keys(body).some(key => key !== 'toIts' && key !== 'status') || !isValidIts(toIts) || toIts === its || !isMatchStatus(status)) {
       return fail(c, 400, 'invalid_input', 'Check the matchmaking details and try again.')
     }
     const to = await deps.findCandidate(toIts, {})
@@ -202,7 +203,7 @@ export function candidateRoutes(deps) {
   routes.patch(`/candidates/${ITS_PARAM}`, signedIn, async c => {
     const member = c.get('member')
     const its = Number(c.req.param('its'))
-    const profile = parseProfile((await readBody(c)) ?? {}, member)
+    const profile = parseProfile((await readBody(c)) ?? {})
     if (!profile || !Object.keys(profile).length) return invalidProfile(c)
     const scope = scopeFor(member)
     const current = await deps.findCandidate(its, scope)

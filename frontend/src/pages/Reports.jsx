@@ -1,4 +1,4 @@
-import { reviewLabels } from '../data/demoData'
+import { matchLabels, reviewLabels } from '../data/demoData'
 
 const bars = (rows, total) => rows.map(([label, count]) => <div key={label}><span>{label}</span><div className="bar"><i style={{ width: `${total ? count / total * 100 : 0}%` }}/></div><strong>{count}</strong></div>)
 
@@ -11,7 +11,7 @@ export default function Reports({ report, filters, setFilters, members, busy, on
         <label className="field">To<input type="date" value={filters.to} onChange={e => setFilters({ ...filters, to: e.target.value })}/></label>
         <label className="field">Candidate type<select value={filters.gender} onChange={e => setFilters({ ...filters, gender: e.target.value })}><option value="">All</option><option value="0">Talabat</option><option value="1">Talebaat</option></select></label>
         <label className="field">Review state<select value={filters.reviewStatus} onChange={e => setFilters({ ...filters, reviewStatus: e.target.value })}><option value="">All</option>{Object.entries(reviewLabels).map(([status, label]) => <option key={status} value={status}>{label}</option>)}</select></label>
-        <label className="field">Matchmaking status<input maxLength="20" value={filters.matchStatus} onChange={e => setFilters({ ...filters, matchStatus: e.target.value })} placeholder="Status text or None"/></label>
+        <label className="field">Matchmaking status<select value={filters.matchStatus} onChange={e => setFilters({ ...filters, matchStatus: e.target.value })}><option value="">All</option><option value="None">None</option>{Object.entries(matchLabels).map(([status, label]) => <option key={status} value={status}>{status} · {label}</option>)}</select></label>
         <label className="field">Watan / location<input maxLength="50" value={filters.watan} onChange={e => setFilters({ ...filters, watan: e.target.value })}/></label>
         <label className="field">Assigned counselor<select value={filters.memberIts} onChange={e => setFilters({ ...filters, memberIts: e.target.value })}><option value="">All</option>{counselors.map(member => <option key={member.its} value={member.its}>{member.name}</option>)}</select></label>
       </div>

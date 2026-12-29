@@ -188,7 +188,7 @@ export default function App() {
   })
 
   const submitCandidate = () => run(async isCurrent => {
-    const candidate = await api.createCandidate(draft.its, profileOf(draft, role))
+    const candidate = await api.createCandidate(draft.its, profileOf(draft))
     if (role !== 'Counselor') storeCandidate(candidate)
     saveLocalWork(candidate.its, photosOf(draft))
     if (!isCurrent()) return
@@ -198,8 +198,8 @@ export default function App() {
   })
 
   const saveProfile = () => run(async isCurrent => {
-    const before = profileOf(selected, role)
-    const changes = Object.fromEntries(Object.entries(profileOf(profile, role)).filter(([field, value]) => value !== before[field]))
+    const before = profileOf(selected)
+    const changes = Object.fromEntries(Object.entries(profileOf(profile)).filter(([field, value]) => value !== before[field]))
     const changed = Object.keys(changes).length > 0
     if (changed) storeCandidate(await api.updateCandidate(selected.its, changes))
     saveLocalWork(selected.its, photosOf(profile))
@@ -227,14 +227,19 @@ export default function App() {
   })
 
   const addMatchmaking = () => {
-    if (!matchDraft.to || !matchDraft.status.trim()) {
-      setNotice('Choose another candidate and enter a matchmaking status.')
+    const status = Number(matchDraft.status)
+    if (!matchDraft.to || !Number.isInteger(status) || status < 1 || status > 5) {
+      setNotice('Choose another candidate and a matchmaking status.')
       return
     }
     run(async isCurrent => {
-      const matchmaking = await api.addMatchmaking(selected.its, { toIts: Number(matchDraft.to), status: matchDraft.status })
+      const matchmaking = await api.addMatchmaking(selected.its, { toIts: Number(matchDraft.to), status })
       if (!isCurrent()) return
-      setSelectedRecord(current => ({ ...current, matchmaking: [matchmaking, ...(current.matchmaking || [])] }))
+      setSelectedRecord(current => ({
+        ...current,
+        mmStatus: status <= 2 ? 'Available' : 'Not Available',
+        matchmaking: [matchmaking, ...(current.matchmaking || [])],
+      }))
       setMatchDraft({ to: '', status: '' })
       setNotice('Matchmaking record saved.')
     })

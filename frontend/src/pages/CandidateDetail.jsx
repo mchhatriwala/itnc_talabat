@@ -1,11 +1,11 @@
-import { candidateName, candidatePlace, formatDateTime, isAdmin, reviewLabels } from '../data/demoData'
+import { candidateName, candidatePlace, formatDateTime, isAdmin, matchLabels, reviewLabels } from '../data/demoData'
 import Badge from '../components/Badge'
 import SchemaFields from '../components/SchemaFields'
 
 const activityLabels = {
-  memberIts: 'Assigned counselor', reviewStatus: 'Review state', branch: 'Branch', darajah: 'Darajah',
+  memberIts: 'Assigned counselor', reviewStatus: 'Review state', mmStatus: 'Matchmaking availability', branch: 'Branch', darajah: 'Darajah',
   motherName: 'Mother’s name', qualification: 'Qualification', about: 'About yourself', hobbies: 'Hobbies',
-  spousePreferences: 'Spouse preferences', parentsView: 'Parents’ view', memberRemarks: 'Member remarks',
+  spousePreferences: 'Spouse preferences', parentsView: 'Parents’ view',
 }
 const activityValue = (field, value) => value == null || value === '' ? '—' : field === 'reviewStatus' ? reviewLabels[value] ?? value : String(value)
 const activityText = item => item.type === 'registered' ? 'Registered'
@@ -20,10 +20,10 @@ export default function CandidateDetail({ candidate, candidates, counselors, bus
       <div className="action-row">{editing ? <><button className="primary" disabled={busy} onClick={onSaveProfile}>Save profile</button><button className="secondary" disabled={busy} onClick={() => setEditing(false)}>Cancel</button></> : <button className="primary" onClick={() => { setProfile({ ...candidate }); setEditing(true) }}>Edit profile</button>}</div>
     </section>
     <section className="section"><h2>{canWork ? 'Candidate work' : 'Follow-up'}</h2>
-      {canWork && <><p className="sub">Assigned counselor: {candidate.memberName || candidate.memberIts || 'Not assigned'}</p>
+      {canWork && <><p className="sub">Assigned counselor: {candidate.memberName || candidate.memberIts || 'Not assigned'} · {candidate.mmStatus || 'Available'}</p>
       {isAdmin(role) && candidate.reviewStatus === 'pending' && <><label className="field assignment">Assign counselor<select value={assignTo} onChange={e => setAssignTo(e.target.value)}><option value="">{counselors.length ? 'Choose a counselor' : 'No active counselors'}</option>{counselors.map(counselor => <option key={counselor.its} value={counselor.its}>{counselor.name || counselor.its}</option>)}</select></label><div className="action-row"><button className="primary" disabled={busy || editing} onClick={onApprove}>Approve &amp; assign</button><button className="secondary" disabled={busy || editing} onClick={onReturn}>Return for correction</button></div></>}
-      <h3>Matchmaking history</h3>{candidate.matchmaking?.length ? <ol className="question-history">{candidate.matchmaking.map(item => <li key={item.id}><p>{item.fromCandidateIts} ↔ {item.toCandidateIts} · {item.status}</p><small>From member ITS {item.fromMemberIts ?? '—'} · to member ITS {item.toMemberIts ?? '—'} · {formatDateTime(item.dateCreated)}</small></li>)}</ol> : <p className="empty-inline">No matchmaking history entries.</p>}
-      <div className="question-form"><label className="field">Pair with candidate<select value={matchDraft.to} onChange={e => setMatchDraft({ ...matchDraft, to: e.target.value })}><option value="">Choose candidate</option>{candidates.filter(item => item.its !== candidate.its).map(item => <option key={item.its} value={item.its}>{candidateName(item)} · ITS {item.its}</option>)}</select></label><label className="field">Matchmaking status text (up to 20 characters)<input maxLength="20" value={matchDraft.status} onChange={e => setMatchDraft({ ...matchDraft, status: e.target.value })} placeholder="Enter status text"/></label><button className="secondary" disabled={busy} onClick={onSaveMatch}>＋ Add matchmaking record</button></div>
+      <h3>Matchmaking history</h3>{candidate.matchmaking?.length ? <ol className="question-history">{candidate.matchmaking.map(item => <li key={item.id}><p>{item.fromCandidateIts} ↔ {item.toCandidateIts} · {matchLabels[item.status] ?? item.status}</p><small>From member ITS {item.fromMemberIts ?? '—'} · to member ITS {item.toMemberIts ?? '—'} · {formatDateTime(item.dateCreated)}</small></li>)}</ol> : <p className="empty-inline">No matchmaking history entries.</p>}
+      <div className="question-form"><label className="field">Pair with candidate<select value={matchDraft.to} onChange={e => setMatchDraft({ ...matchDraft, to: e.target.value })}><option value="">Choose candidate</option>{candidates.filter(item => item.its !== candidate.its).map(item => <option key={item.its} value={item.its}>{candidateName(item)} · ITS {item.its}</option>)}</select></label><label className="field">Matchmaking status<select value={matchDraft.status} onChange={e => setMatchDraft({ ...matchDraft, status: e.target.value })}><option value="">Choose status</option>{Object.entries(matchLabels).map(([status, label]) => <option key={status} value={status}>{status} · {label}</option>)}</select></label><button className="secondary" disabled={busy} onClick={onSaveMatch}>＋ Add matchmaking record</button></div>
       <h3>Follow-up</h3></>}
       <div className="followup-form">
         <label className="field">Conversation<textarea rows="4" value={followupDraft.conversation} onChange={e => setFollowupDraft({ ...followupDraft, conversation: e.target.value })} placeholder="Summarize the conversation"/></label>

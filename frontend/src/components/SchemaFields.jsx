@@ -27,7 +27,7 @@ export default function SchemaFields({ value, onChange, editing, role }) {
         {input('Branch', 'branch', { maxLength: 20 })}{input('Darajah', 'darajah', { type: 'number', min: 0, max: 65535, step: 1 })}
         {input('Mother’s name', 'motherName', { maxLength: 50 })}
         {area('Qualification', 'qualification')}{area('About yourself', 'about')}{area('Hobbies', 'hobbies')}
-        {area('Spouse preferences', 'spousePreferences')}{area('Parents’ view', 'parentsView')}{role !== 'Mudaresat' && area('Member remarks', 'memberRemarks')}
+        {area('Spouse preferences', 'spousePreferences')}{area('Parents’ view', 'parentsView')}
       </div></details>
     </div>
   </>

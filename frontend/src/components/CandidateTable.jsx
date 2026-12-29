@@ -9,10 +9,11 @@ function PhotoThumb({ candidate }) {
 }
 
 export default function CandidateTable({ candidates, onOpen }) {
+  const showMm = candidates.some(candidate => candidate.mmStatus)
   return <div className="table-wrap"><table><thead><tr>
-    <th>Candidate</th><th>Branch</th><th>Location</th><th>Review state</th><th>Registered</th>
+    <th>Candidate</th><th>Branch</th><th>Location</th><th>Review state</th>{showMm && <th>Availability</th>}<th>Registered</th>
   </tr></thead><tbody>{candidates.map(candidate => <tr key={candidate.its}>
     <td><button className="candidate-link" onClick={() => onOpen(candidate)}><PhotoThumb candidate={candidate}/><span><strong>{candidateName(candidate)}</strong><small>ITS {candidate.its}{candidate.age != null && ` · ${candidate.age} years`}</small></span></button></td>
-    <td>{candidate.branch || '—'}</td><td>{candidate.watan || 'Not provided'}</td><td><Badge>{reviewLabels[candidate.reviewStatus] ?? 'Unknown'}</Badge></td><td>{formatDate(candidate.dateCreated)}</td>
+    <td>{candidate.branch || '—'}</td><td>{candidate.watan || 'Not provided'}</td><td><Badge>{reviewLabels[candidate.reviewStatus] ?? 'Unknown'}</Badge></td>{showMm && <td>{candidate.mmStatus || '—'}</td>}<td>{formatDate(candidate.dateCreated)}</td>
   </tr>)}</tbody></table>{!candidates.length && <p className="empty">No candidates found.</p>}</div>
 }

@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { isValidIts, requireMember } from './auth.js'
 import { fail } from './http.js'
+import { isMatchStatus } from './matchStatus.js'
 import { REVIEW_STATUS } from './reviewStatus.js'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -25,9 +26,12 @@ function parseFilter(query) {
     filter.reviewStatus = REVIEW_STATUS[query.reviewStatus]
   }
   if (query.matchStatus) {
-    const matchStatus = query.matchStatus.trim()
-    if (!matchStatus || matchStatus.length > 20) return null
-    filter.matchStatus = matchStatus
+    if (query.matchStatus === 'None') filter.matchStatus = 'None'
+    else {
+      const matchStatus = Number(query.matchStatus)
+      if (!isMatchStatus(matchStatus)) return null
+      filter.matchStatus = matchStatus
+    }
   }
   if (query.watan) {
     const watan = query.watan.trim()
