@@ -10,8 +10,8 @@ const members = [
 ].map(member => ({ ...member, isActive: true }))
 
 const candidates = [
-  { its: 40000001, nameEn: 'Amina', registeredByIts: 30000001, memberIts: 30000002, reviewStatus: 2, memberRemarks: 'Internal' },
-  { its: 40000002, nameEn: 'Yusuf', registeredByIts: 30000003, memberIts: null, reviewStatus: 0, memberRemarks: null },
+  { its: 40000001, nameEn: 'Amina', registeredByIts: 30000001, memberIts: 30000002, reviewStatus: 2, mmStatus: 'Available' },
+  { its: 40000002, nameEn: 'Yusuf', registeredByIts: 30000003, memberIts: null, reviewStatus: 0, mmStatus: 'Not Available' },
 ]
 
 const matches = (candidate, { registeredByIts, memberIts, reviewStatus, search }) =>
@@ -61,7 +61,7 @@ test('a candidate is visible only within the member\'s access', async () => {
   assert.equal(response.status, 200)
   assert.deepEqual((await response.json()).candidate, {
     its: 40000001, nameEn: 'Amina', registeredByIts: 30000001, memberIts: 30000002,
-    reviewStatus: 'approved', memberRemarks: 'Internal', followups: [], matchmaking: [],
+    reviewStatus: 'approved', mmStatus: 'Available', followups: [], matchmaking: [],
     activity: [{ id: 'registered-40000001', type: 'registered', dateCreated: null, memberIts: 30000001 }],
   })
 

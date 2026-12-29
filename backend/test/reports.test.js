@@ -13,7 +13,7 @@ const report = {
   from: null, to: null,
   totals: { candidates: 2, talabat: 1, talebaat: 1, unspecified: 0 },
   review: { pending: 1, returned: 0, approved: 1 },
-  matchmaking: [{ status: 'Introduced', candidates: 1 }, { status: 'None', candidates: 1 }],
+  matchmaking: [{ status: 'Available', candidates: 1 }, { status: 'None', candidates: 1 }],
   handled: [{ its: 30000002, name: 'Counselor', candidates: 1 }],
   activity: [{ its: 30000002, name: 'Counselor', registrations: 1, followups: 2, matchmaking: 1, profileUpdates: 0 }],
 }
@@ -39,12 +39,12 @@ function setup() {
 
 test('super admin can generate a report', async () => {
   const { call, calls } = setup()
-  const response = await call(30000004, '/reports?from=2026-01-01&to=2026-12-31&gender=1&reviewStatus=approved&matchStatus=Introduced&watan=Surat&memberIts=30000002')
+  const response = await call(30000004, '/reports?from=2026-01-01&to=2026-12-31&gender=1&reviewStatus=approved&matchStatus=1&watan=Surat&memberIts=30000002')
   assert.equal(response.status, 200)
   assert.deepEqual((await response.json()).report, { ...report, from: '2026-01-01', to: '2026-12-31' })
   assert.deepEqual(calls, [{
     from: '2026-01-01', to: '2026-12-31', gender: 1, reviewStatus: 2,
-    matchStatus: 'Introduced', watan: 'Surat', memberIts: 30000002,
+    matchStatus: 1, watan: 'Surat', memberIts: 30000002,
   }])
 })
 
@@ -55,6 +55,8 @@ test('reports are limited to super admins and valid filters', async () => {
   assert.equal((await call(30000004, '/reports?from=2026-13-01')).status, 400)
   assert.equal((await call(30000004, '/reports?gender=2')).status, 400)
   assert.equal((await call(30000004, '/reports?reviewStatus=unknown')).status, 400)
+  assert.equal((await call(30000004, '/reports?matchStatus=Introduced')).status, 400)
+  assert.equal((await call(30000004, '/reports?matchStatus=6')).status, 400)
   assert.equal((await call(30000004, '/reports?memberIts=12')).status, 400)
   assert.equal((await call(30000004, '/reports')).status, 200)
 })

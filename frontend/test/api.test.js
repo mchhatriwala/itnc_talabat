@@ -81,13 +81,13 @@ test('matchmaking requests use the matchmaking API', async t => {
   const calls = []
   serve(t, (path, { method = 'GET', body } = {}) => {
     calls.push([method, path, body && JSON.parse(body)])
-    return Response.json({ candidates: [{ its: 40000002 }], matchmaking: { id: 1, status: 'Introduced' } }, { status: method === 'POST' ? 201 : 200 })
+    return Response.json({ candidates: [{ its: 40000002 }], matchmaking: { id: 1, status: 1 } }, { status: method === 'POST' ? 201 : 200 })
   })
   assert.deepEqual(await listMatchCandidates(), [{ its: 40000002 }])
-  assert.deepEqual(await addMatchmaking(40000001, { toIts: 40000002, status: 'Introduced' }), { id: 1, status: 'Introduced' })
+  assert.deepEqual(await addMatchmaking(40000001, { toIts: 40000002, status: 1 }), { id: 1, status: 1 })
   assert.deepEqual(calls, [
     ['GET', '/api/match-candidates', undefined],
-    ['POST', '/api/candidates/40000001/matchmaking', { toIts: 40000002, status: 'Introduced' }],
+    ['POST', '/api/candidates/40000001/matchmaking', { toIts: 40000002, status: 1 }],
   ])
 })
 

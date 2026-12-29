@@ -12,7 +12,7 @@ const members = {
 function setup() {
   const candidate = {
     its: 40000001, nameEn: 'Amina', registeredByIts: 30000001, memberIts: 30000002,
-    reviewStatus: 2, dateCreated: '2026-12-01T10:00:00.000Z', memberRemarks: 'Internal',
+    reviewStatus: 2, mmStatus: 'Available', dateCreated: '2026-12-01T10:00:00.000Z',
   }
   const updates = [{
     id: 12, dateCreated: '2026-12-03T10:00:00.000Z', memberIts: 30000002, memberName: 'Counselor',

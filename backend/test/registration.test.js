@@ -23,7 +23,7 @@ function setup(seed = []) {
     },
     createCandidate: async (mumin, fields) => {
       if (store.has(mumin.its)) return false
-      store.set(mumin.its, { ...mumin, memberIts: null, memberRemarks: null, reviewStatus: 0, ...fields })
+      store.set(mumin.its, { ...mumin, memberIts: null, mmStatus: 'Available', reviewStatus: 0, ...fields })
       return true
     },
     listFollowups: async () => [],
@@ -77,16 +77,14 @@ test('registration rejects invalid or forbidden fields', async () => {
     { its: 40000001, darajah: -1 }, { its: 40000001, about: 5 }, { its: 40000001, memberRemarks: 'No' },
   ]
   for (const body of invalid) assert.equal((await call(30000001, 'POST', '/candidates', body)).status, 400)
-
-  const allowed = await call(30000003, 'POST', '/candidates', { its: 40000001, memberRemarks: 'Fine' })
-  assert.equal((await allowed.json()).candidate.memberRemarks, 'Fine')
+  assert.equal((await call(30000003, 'POST', '/candidates', { its: 40000001, memberRemarks: 'Fine' })).status, 400)
 })
 
-const approved = { its: 40000001, registeredByIts: 30000001, memberIts: 30000002, reviewStatus: 2, memberRemarks: null }
+const approved = { its: 40000001, registeredByIts: 30000001, memberIts: 30000002, reviewStatus: 2, mmStatus: 'Available' }
 
 test('profile edits keep the review status unless mudaresat edits', async () => {
   const call = setup([approved])
-  const byCounselor = await call(30000002, 'PATCH', '/candidates/40000001', { hobbies: 'Chess', memberRemarks: 'Good' })
+  const byCounselor = await call(30000002, 'PATCH', '/candidates/40000001', { hobbies: 'Chess', about: 'Good' })
   assert.equal(byCounselor.status, 200)
   const { candidate } = await byCounselor.json()
   assert.equal(candidate.hobbies, 'Chess')
@@ -110,6 +108,7 @@ test('profile edits are limited to accessible candidates and editable fields', a
   assert.equal((await call(30000003, 'PATCH', '/candidates/40000001', {})).status, 400)
   assert.equal((await call(30000003, 'PATCH', '/candidates/40000001', { reviewStatus: 'approved' })).status, 400)
   assert.equal((await call(30000001, 'PATCH', '/candidates/40000001', { memberRemarks: 'No' })).status, 400)
+  assert.equal((await call(30000003, 'PATCH', '/candidates/40000001', { mmStatus: 'Not Available' })).status, 400)
 })
 
 const pending = { ...approved, memberIts: null, reviewStatus: 0 }

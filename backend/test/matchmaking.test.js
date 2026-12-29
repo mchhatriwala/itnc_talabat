@@ -14,8 +14,8 @@ const matches = (candidate, scope) => Object.entries(scope).every(([key, value])
 
 function setup() {
   const candidates = [
-    { its: 40000001, nameEn: 'Amina', gender: 1, registeredByIts: 30000001, memberIts: 30000002, reviewStatus: 2 },
-    { its: 40000002, nameEn: 'Yusuf', gender: 0, registeredByIts: 30000001, memberIts: 30000004, reviewStatus: 2 },
+    { its: 40000001, nameEn: 'Amina', gender: 1, registeredByIts: 30000001, memberIts: 30000002, reviewStatus: 2, mmStatus: 'Available' },
+    { its: 40000002, nameEn: 'Yusuf', gender: 0, registeredByIts: 30000001, memberIts: 30000004, reviewStatus: 2, mmStatus: 'Available' },
   ]
   const records = []
   const app = createApp({
@@ -44,27 +44,28 @@ function setup() {
 
 test('each matchmaking save adds a history entry on both candidates', async () => {
   const call = setup()
-  const created = await call(30000002, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 'Introduced' })
+  const created = await call(30000002, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 1 })
   assert.equal(created.status, 201)
   assert.deepEqual((await created.json()).matchmaking, {
     id: 1, dateCreated: '2026-12-29T10:00:00.000Z', fromCandidateIts: 40000001, fromMemberIts: 30000002,
-    toCandidateIts: 40000002, toMemberIts: 30000004, status: 'Introduced',
+    toCandidateIts: 40000002, toMemberIts: 30000004, status: 1,
   })
 
-  assert.equal((await call(30000002, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 'In progress' })).status, 201)
+  assert.equal((await call(30000002, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 3 })).status, 201)
   const fromHistory = (await (await call(30000002, 'GET', '/candidates/40000001')).json()).candidate.matchmaking
   const toHistory = (await (await call(30000004, 'GET', '/candidates/40000002')).json()).candidate.matchmaking
-  assert.deepEqual(fromHistory.map(item => item.status), ['In progress', 'Introduced'])
-  assert.deepEqual(toHistory.map(item => item.status), ['In progress', 'Introduced'])
+  assert.deepEqual(fromHistory.map(item => item.status), [3, 1])
+  assert.deepEqual(toHistory.map(item => item.status), [3, 1])
 })
 
 test('matchmaking is limited to counselors, admins, and accessible candidates', async () => {
   const call = setup()
-  assert.equal((await call(30000001, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 'Introduced' })).status, 403)
+  assert.equal((await call(30000001, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 1 })).status, 403)
   assert.equal((await call(30000001, 'GET', '/match-candidates')).status, 403)
   assert.equal((await (await call(30000001, 'GET', '/candidates/40000001')).json()).candidate.matchmaking, undefined)
-  assert.equal((await call(30000004, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 'Introduced' })).status, 404)
-  assert.equal((await call(30000003, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 'Introduced' })).status, 201)
+  assert.equal((await (await call(30000001, 'GET', '/candidates/40000001')).json()).candidate.mmStatus, undefined)
+  assert.equal((await call(30000004, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 1 })).status, 404)
+  assert.equal((await call(30000003, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 1 })).status, 201)
   assert.deepEqual((await (await call(30000002, 'GET', '/match-candidates')).json()).candidates.map(item => item.its), [40000001, 40000002])
 })
 
@@ -72,11 +73,12 @@ test('matchmaking fields are validated', async () => {
   const call = setup()
   const invalid = [
     {},
-    { toIts: 40000002, status: '' },
-    { toIts: 40000001, status: 'Introduced' },
-    { toIts: 40000009, status: 'Introduced' },
-    { toIts: 40000002, status: 'x'.repeat(21) },
-    { toIts: 40000002, status: 'Introduced', fromMemberIts: 30000001 },
+    { toIts: 40000002, status: 0 },
+    { toIts: 40000002, status: 6 },
+    { toIts: 40000002, status: '1' },
+    { toIts: 40000001, status: 1 },
+    { toIts: 40000009, status: 1 },
+    { toIts: 40000002, status: 1, fromMemberIts: 30000001 },
   ]
   for (const body of invalid) {
     assert.equal((await call(30000002, 'POST', '/candidates/40000001/matchmaking', body)).status, 400)
