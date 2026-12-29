@@ -11,7 +11,7 @@ export default function CandidatePhotos({ value, onChange, editing }) {
     <p className="form-help">Candidate images only. Filenames shown are target names; demo uploads stay local and are not saved, renamed, or fetched from ITS.</p>
     <div className="photo-grid">
       <div className="photo-slot">
-        <div className="photo-preview">{value.itsPhoto ? <img src={value.itsPhoto} alt="ITS candidate photo preview" /> : <span aria-hidden="true">{String(value.name_en || 'ITS').slice(0, 1).toUpperCase()}</span>}</div>
+        <div className="photo-preview">{value.itsPhoto ? <img src={value.itsPhoto} alt="ITS candidate photo preview" /> : <span aria-hidden="true">{String(value.nameEn || 'ITS').slice(0, 1).toUpperCase()}</span>}</div>
         <strong>ITS photo</strong><small>{value.its || 'ITSId'}.png · fetched by ITS integration</small>
         {!value.itsPhoto && <small className="photo-state">Preview unavailable in demo</small>}
       </div>

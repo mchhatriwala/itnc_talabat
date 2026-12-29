@@ -1,14 +1,31 @@
-import { roles } from '../data/demoData'
+import { useState } from 'react'
+import { login } from '../api'
 
-export default function Login({ onLogin }) {
-  return <main className="login-wrap"><section className="login">
+export default function Login({ onLogin, initialError }) {
+  const [error, setError] = useState(initialError)
+  const [pending, setPending] = useState(false)
+
+  const submit = async event => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setPending(true)
+    setError('')
+    try {
+      onLogin(await login(form.get('its'), form.get('password')))
+    } catch (failure) {
+      setError(failure.message)
+      setPending(false)
+    }
+  }
+
+  return <main className="login-wrap"><form className="login" onSubmit={submit}>
     <a className="brand" href="#" aria-label="ITNC home"><span className="brand-mark">I</span><span>ITNC <small>MEMBER PORTAL</small></span></a>
     <p className="eyebrow">TALABAT · TALEBAAT · KHIDMAT GUZARS</p><h1>Welcome back.</h1>
     <p className="sub">Sign in to continue to your member workspace.</p>
-    <label htmlFor="login-id">ITS ID or username</label><input id="login-id" autoComplete="username" placeholder="Enter your ID" />
-    <label htmlFor="password">Password</label><input id="password" type="password" autoComplete="current-password" placeholder="Enter your password" />
-    <button className="primary wide" onClick={() => onLogin('Mudaresat')}>Log in</button>
-    <details className="demo"><summary>Preview the interface</summary><p>Demo only · Choose a role to explore its workspace.</p><div className="role-picks">{roles.map(role => <button key={role} onClick={() => onLogin(role)}>{role}</button>)}</div></details>
+    <label htmlFor="login-id">ITS ID</label><input id="login-id" name="its" inputMode="numeric" pattern="[1-9][0-9]{7}" maxLength="8" title="Enter your 8-digit ITS ID" autoComplete="username" placeholder="Enter your 8-digit ITS ID" required />
+    <label htmlFor="password">Password</label><input id="password" name="password" type="password" maxLength="128" autoComplete="current-password" placeholder="Enter your password" required />
+    {error && <p className="login-error" role="alert">{error}</p>}
+    <button className="primary wide" disabled={pending}>{pending ? 'Logging in…' : 'Log in'}</button>
     <p className="login-foot">Internal ITNC members only. Candidates do not sign in here.</p>
-  </section><div className="login-note"><span className="note-line"/><p>One place to manage<br/>every step of the journey.</p><small>Secure member access · ITNC</small></div></main>
+  </form><div className="login-note"><span className="note-line"/><p>One place to manage<br/>every step of the journey.</p><small>Secure member access · ITNC</small></div></main>
 }
