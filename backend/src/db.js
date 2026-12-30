@@ -195,6 +195,41 @@ async function refreshMmStatus(db, its, editorIts) {
 export async function createMatchmaking(db, record) {
   await db.beginTransaction()
   try {
+    await db.execute('SELECT ITS FROM candidate WHERE ITS IN (?, ?) ORDER BY ITS FOR UPDATE', [record.fromCandidateIts, record.toCandidateIts])
+    const [[previous]] = await db.execute(
+      `SELECT matchmaking_status + 0 AS status,
+              from_candidate_ITS AS fromCandidateIts, to_candidate_ITS AS toCandidateIts
+       FROM matchmaking
+       WHERE (from_candidate_ITS = ? AND to_candidate_ITS = ?)
+          OR (from_candidate_ITS = ? AND to_candidate_ITS = ?)
+       ORDER BY date_created DESC, matchmaking_id DESC LIMIT 1`,
+      [record.fromCandidateIts, record.toCandidateIts, record.toCandidateIts, record.fromCandidateIts],
+    )
+    const previousStatus = previous ? Number(previous.status) : null
+    if (record.status === 2) {
+      if (previousStatus === 2) throw Object.assign(new Error('This candidate is already shortlisted.'), { code: 'already_shortlisted' })
+      if ([3, 4, 5].includes(previousStatus)) throw Object.assign(new Error('This match has already moved past shortlisting.'), { code: 'invalid_match_transition' })
+      const [[count]] = await db.execute(
+        `SELECT COUNT(*) + 0 AS count FROM matchmaking mm
+         LEFT JOIN matchmaking newer ON (
+           (newer.from_candidate_ITS = mm.from_candidate_ITS AND newer.to_candidate_ITS = mm.to_candidate_ITS)
+           OR (newer.from_candidate_ITS = mm.to_candidate_ITS AND newer.to_candidate_ITS = mm.from_candidate_ITS)
+         )
+           AND (newer.date_created > mm.date_created
+             OR (newer.date_created = mm.date_created AND newer.matchmaking_id > mm.matchmaking_id))
+         WHERE mm.from_candidate_ITS = ? AND mm.matchmaking_status + 0 = 2 AND newer.matchmaking_id IS NULL`,
+        [record.fromCandidateIts],
+      )
+      if (Number(count.count) >= 3) throw Object.assign(new Error('A candidate can have no more than three shortlisted matches.'), { code: 'shortlist_full' })
+    } else if (record.status === 3 && (previousStatus !== 2 || previous.fromCandidateIts !== record.fromCandidateIts || previous.toCandidateIts !== record.toCandidateIts)) {
+      throw Object.assign(new Error('Only the counselor who shortlisted this candidate can send the meeting request.'), { code: 'invalid_match_transition' })
+    } else if (record.status === 4 && (previousStatus !== 3 || previous.fromCandidateIts !== record.toCandidateIts || previous.toCandidateIts !== record.fromCandidateIts)) {
+      throw Object.assign(new Error('A meeting request must be pending before it can be accepted.'), { code: 'invalid_match_transition' })
+    } else if (record.status === 5 && previousStatus !== 4) {
+      throw Object.assign(new Error('Nisbat can be marked done after the meeting request is accepted.'), { code: 'invalid_match_transition' })
+    } else if (![2, 3, 4, 5].includes(record.status)) {
+      throw Object.assign(new Error('This matchmaking status cannot be created.'), { code: 'invalid_match_transition' })
+    }
     const [result] = await db.execute(
       `INSERT INTO matchmaking (from_candidate_ITS, from_member_ITS, to_candidate_ITS, to_member_ITS, matchmaking_status)
        VALUES (?, ?, ?, ?, ?)`,
@@ -214,6 +249,31 @@ export async function listMatchCandidates(db) {
   const [rows] = await db.execute(
     `SELECT c.ITS AS its, m.name_en AS nameEn, m.name_ar AS nameAr, m.gender + 0 AS gender
      FROM candidate c JOIN mumin m USING (ITS) ORDER BY m.name_en, c.ITS`,
+  )
+  return rows.map(row => ({ ...row, gender: row.gender === null ? null : Number(row.gender) }))
+}
+
+export async function searchMatchCandidates(db, filter) {
+  const where = ['(c.member_ITS IS NULL OR c.member_ITS <> ?)']
+  const params = [filter.excludeMemberIts]
+  const like = value => `%${String(value).replace(/[\\%_]/g, '\\$&')}%`
+  if (filter.its !== undefined) { where.push('c.ITS = ?'); params.push(filter.its) }
+  if (filter.name) {
+    const pattern = like(filter.name)
+    where.push('(m.name_en LIKE ? OR m.name_ar LIKE ?)')
+    params.push(pattern, pattern)
+  }
+  if (filter.jamaat) { where.push('j.jamaat LIKE ?'); params.push(like(filter.jamaat)) }
+  if (filter.branch) { where.push('c.branch LIKE ?'); params.push(like(filter.branch)) }
+  if (filter.ageMin !== undefined) { where.push('m.age >= ?'); params.push(filter.ageMin) }
+  if (filter.ageMax !== undefined) { where.push('m.age <= ?'); params.push(filter.ageMax) }
+  if (filter.darajahMin !== undefined) { where.push('c.darajah >= ?'); params.push(filter.darajahMin) }
+  if (filter.darajahMax !== undefined) { where.push('c.darajah <= ?'); params.push(filter.darajahMax) }
+  const [rows] = await db.execute(
+    `SELECT ${SUMMARY}, c.darajah AS darajah, j.jamaat AS jamaat FROM candidate c JOIN mumin m USING (ITS)
+     LEFT JOIN _jamaat j USING (jamaat_id)
+     WHERE ${where.join(' AND ')} ORDER BY m.name_en, m.name_ar, c.ITS LIMIT 200`,
+    params,
   )
   return rows.map(row => ({ ...row, gender: row.gender === null ? null : Number(row.gender) }))
 }

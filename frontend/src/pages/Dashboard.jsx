@@ -18,6 +18,6 @@ export default function Dashboard({ role, candidates, onNavigate, onOpen }) {
       {isAdmin && <div><strong>{candidates.filter(c => !c.memberIts).length}</strong><span>Not assigned</span></div>}
       {role === 'Mudaresat' && <div><strong>{count('returned')}</strong><span>Returned for correction</span></div>}
     </div>
-    <section className="list-section"><div className="section-head"><h2>{role === 'Counselor' ? 'Assigned candidates' : 'Recent registrations'}</h2><button className="text-button" onClick={() => onNavigate('candidates')}>View list →</button></div><CandidateTable candidates={candidates.slice(0, 4)} onOpen={onOpen}/></section>
+    <section className="list-section"><div className="section-head"><h2>{role === 'Counselor' ? 'Assigned candidates' : 'Recent registrations'}</h2><button className="text-button" onClick={() => onNavigate(isAdmin ? 'approvals' : 'candidates')}>{isAdmin ? 'Review queue →' : 'View list →'}</button></div><CandidateTable candidates={candidates.slice(0, 4)} onOpen={onOpen}/></section>
   </>
 }

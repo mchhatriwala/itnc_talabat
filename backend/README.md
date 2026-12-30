@@ -88,7 +88,11 @@ All candidate routes require a session.
 
 `GET /api/match-candidates` returns `{ "candidates": [{ "its", "nameEn", "nameAr", "gender" }] }` for counselors and admins, so a pair can be chosen outside the signed-in member's own candidate list.
 
-`POST /api/candidates/:its/matchmaking` takes `{ "toIts", "status" }` and returns `201`. `status` is a JSON integer `1`–`5`: `1` Available, `2` Shortlisted, `3` Pending Meeting Request, `4` Accepted Meeting Request, `5` Nisbat Done. Saving a record refreshes `mmStatus` for both candidates. The other candidate must exist and must not be the same person. `fromMemberIts` is the signed-in member; `toMemberIts` is the other candidate's assigned counselor, or `null`. `GET /api/candidates/:its` includes `matchmaking` for counselors and admins, newest first, when the candidate is either side of the pair. Earlier records are never replaced. Mudaresat cannot list match candidates, add matchmaking records, or see matchmaking history.
+`GET /api/match-search` supports combined optional filters: `ageMin`, `ageMax`, exact `its`, partial `name`, partial `jamaat`, partial `branch`, `darajahMin`, and `darajahMax`. Candidates assigned to the signed-in member are excluded. All supplied filters are combined.
+
+`POST /api/candidates/:its/matchmaking` takes `{ "toIts", "status" }` and returns `201`. Status `2` shortlists an opposite-gender candidate, with a maximum of three current shortlists per source candidate. The shortlist owner sends status `3` directly; the counselor assigned to the target accepts through `POST /api/candidates/:requesterIts/matchmaking/:recipientIts/accept-meeting`, which records status `4`. After status `4`, either counselor can record status `5` (Nisbat Done) directly. Status `6` and statuses `7` and `8` are not valid statuses. Saving a record refreshes `mmStatus` for both candidates. Records are append-only. Mudaresat cannot list match candidates, add matchmaking records, or see matchmaking history.
+
+For an existing database, apply the matchmaking workflow update with `npm run migrate-matchmaking-workflow` from `backend/` after configuring `.env`. It converts pending Nisbat requests (status `7`) to meeting accepted (status `4`), converts accepted Nisbat requests (status `8`) to Nisbat Done (status `5`), removes status `6` records and the obsolete status labels, refreshes candidate availability, and limits valid statuses to `1` through `5`.
 
 `PATCH /api/candidates/:its` updates profile fields. An edit by `mudaresat`, or any edit of a `returned` candidate, sets it back to `pending`.
 

@@ -1,5 +1,5 @@
 import { createApp } from './app.js'
-import { connect, createCandidate, createFollowup, createMatchmaking, createMember, createProfileUpdate, findCandidate, findMember, listCandidates, listCounselors, listFollowups, listMatchCandidates, listMatchmaking, listMembers, listProfileUpdates, readMember, readReport, updateCandidate, updateMember } from './db.js'
+import { connect, createCandidate, createFollowup, createMatchmaking, createMember, createProfileUpdate, findCandidate, findMember, listCandidates, listCounselors, listFollowups, listMatchCandidates, listMatchmaking, listMembers, listProfileUpdates, readMember, readReport, searchMatchCandidates, updateCandidate, updateMember } from './db.js'
 import { fetchMumin } from './its.js'
 
 export default {
@@ -22,6 +22,7 @@ export default {
       listMatchmaking: withDb(listMatchmaking),
       createMatchmaking: withDb(createMatchmaking),
       listMatchCandidates: withDb(listMatchCandidates),
+      searchMatchCandidates: withDb(searchMatchCandidates),
       listMembers: withDb(listMembers),
       readMember: withDb(readMember),
       createMember: withDb(createMember),

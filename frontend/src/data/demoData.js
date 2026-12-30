@@ -8,7 +8,7 @@ export const navFor = role => [
     { id: 'members', label: 'Member directory' },
   ] : []),
   ...(role === 'Admin' || role === 'Super Admin' ? [
-    { id: 'candidates', label: 'All candidates' },
+    { id: 'search', label: 'Search candidates' },
     { id: 'approvals', label: 'Review registrations' },
     { id: 'members', label: 'Member directory' },
     { id: 'manage', label: 'Manage members' },
@@ -17,7 +17,7 @@ export const navFor = role => [
 ]
 
 export const reviewLabels = { pending: 'Pending Review', returned: 'Returned for Correction', approved: 'Approved' }
-export const matchLabels = { 1: 'Available', 2: 'Shortlisted', 3: 'Pending Meeting Request', 4: 'Accepted Meeting Request', 5: 'Nisbat Done' }
+export const matchLabels = { 1: 'Available', 2: 'Shortlisted', 3: 'Pending Meeting Request', 4: 'Meeting Request Accepted', 5: 'Nisbat Done' }
 export const isAdmin = role => role === 'Admin' || role === 'Super Admin'
 export const candidateName = candidate => candidate.nameEn || candidate.nameAr || 'Unnamed candidate'
 export const candidatePlace = candidate => candidate.watan || candidate.address || 'Not provided'

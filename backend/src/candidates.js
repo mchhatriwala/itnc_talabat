@@ -5,6 +5,7 @@ import { isMatchStatus } from './matchStatus.js'
 import { REVIEW_STATUS, REVIEW_STATUSES } from './reviewStatus.js'
 
 const ITS_PARAM = ':its{[1-9][0-9]{7}}'
+const OTHER_ITS_PARAM = ':otherIts{[1-9][0-9]{7}}'
 
 const scopeFor = ({ its, role }) => ({
   mudaresat: { registeredByIts: its },
@@ -89,6 +90,9 @@ const requireAdmin = async (c, next) => {
   await next()
 }
 
+const canMatch = role => ['counselor', 'admin', 'super_admin'].includes(role)
+const matchConflict = (c, code, message) => fail(c, 409, code, message)
+
 export function candidateRoutes(deps) {
   const routes = new Hono()
   const signedIn = requireMember(deps)
@@ -163,31 +167,106 @@ export function candidateRoutes(deps) {
   })
 
   routes.get('/match-candidates', signedIn, async c => {
-    if (c.get('member').role === 'mudaresat') return fail(c, 403, 'forbidden', 'Only counselors and admins can do this.')
+    if (!canMatch(c.get('member').role)) return fail(c, 403, 'forbidden', 'Only counselors and admins can do this.')
     return c.json({ candidates: await deps.listMatchCandidates() })
   })
 
+  routes.get('/match-search', signedIn, async c => {
+    const member = c.get('member')
+    if (!canMatch(member.role)) return fail(c, 403, 'forbidden', 'Only counselors and admins can search candidates.')
+    const query = c.req.query()
+    const allowed = new Set(['its', 'name', 'jamaat', 'branch', 'ageMin', 'ageMax', 'darajahMin', 'darajahMax'])
+    if (Object.keys(query).some(key => !allowed.has(key))) return fail(c, 400, 'invalid_input', 'Check the search filters and try again.')
+    const integer = value => value === undefined || value === '' ? undefined : /^\d+$/.test(value) ? Number(value) : null
+    const its = query.its === undefined || query.its === '' ? undefined : /^[1-9][0-9]{7}$/.test(query.its) ? Number(query.its) : null
+    const ageMin = integer(query.ageMin)
+    const ageMax = integer(query.ageMax)
+    const darajahMin = integer(query.darajahMin)
+    const darajahMax = integer(query.darajahMax)
+    if (its === null || ageMin === null || ageMax === null || darajahMin === null || darajahMax === null
+      || (ageMin !== undefined && (ageMin < 1 || ageMin > 120))
+      || (ageMax !== undefined && (ageMax < 1 || ageMax > 120))
+      || (ageMin !== undefined && ageMax !== undefined && ageMin > ageMax)
+      || (darajahMin !== undefined && darajahMin > 65_535) || (darajahMax !== undefined && darajahMax > 65_535)
+      || (darajahMin !== undefined && darajahMax !== undefined && darajahMin > darajahMax)
+      || ['name', 'jamaat'].some(key => (query[key]?.length ?? 0) > 100)
+      || (query.branch?.length ?? 0) > 20) {
+      return fail(c, 400, 'invalid_input', 'Check the search filters and try again.')
+    }
+    const candidates = await deps.searchMatchCandidates({
+      its, name: query.name?.trim() || undefined, jamaat: query.jamaat?.trim() || undefined,
+      branch: query.branch?.trim() || undefined, ageMin, ageMax, darajahMin, darajahMax,
+      excludeMemberIts: member.its,
+    })
+    return c.json({ candidates: candidates.map(candidate => publicCandidate(candidate, member)) })
+  })
+
+  const latestPair = async (fromIts, toIts) => (await deps.listMatchmaking(fromIts)).find(item =>
+    (item.fromCandidateIts === fromIts && item.toCandidateIts === toIts)
+    || (item.fromCandidateIts === toIts && item.toCandidateIts === fromIts))
+
+  const recordMatchmaking = async (c, record) => {
+    try {
+      return c.json({ matchmaking: await deps.createMatchmaking(record) }, 201)
+    } catch (error) {
+      if (['shortlist_full', 'already_shortlisted', 'invalid_match_transition'].includes(error.code)) {
+        return matchConflict(c, error.code, error.message)
+      }
+      throw error
+    }
+  }
+
   routes.post(`/candidates/${ITS_PARAM}/matchmaking`, signedIn, async c => {
     const member = c.get('member')
-    const its = Number(c.req.param('its'))
-    const from = await deps.findCandidate(its, scopeFor(member))
+    const fromIts = Number(c.req.param('its'))
+    if (!canMatch(member.role)) return fail(c, 403, 'forbidden', 'Only counselors and admins can do this.')
+    const from = await deps.findCandidate(fromIts, scopeFor(member))
     if (!from) return notFound(c)
-    if (member.role === 'mudaresat') return fail(c, 403, 'forbidden', 'Only counselors and admins can do this.')
 
     const body = (await readBody(c)) ?? {}
-    const status = body.status
     const toIts = body.toIts
-    if (Object.keys(body).some(key => key !== 'toIts' && key !== 'status') || !isValidIts(toIts) || toIts === its || !isMatchStatus(status)) {
+    const status = body.status
+    if (Object.keys(body).some(key => key !== 'toIts' && key !== 'status') || !isValidIts(toIts) || toIts === fromIts || !isMatchStatus(status) || ![2, 3, 5].includes(status)) {
       return fail(c, 400, 'invalid_input', 'Check the matchmaking details and try again.')
     }
     const to = await deps.findCandidate(toIts, {})
     if (!to) return fail(c, 400, 'invalid_input', 'Check the matchmaking details and try again.')
+    if (member.role === 'counselor' && to.memberIts === member.its) return fail(c, 400, 'invalid_input', 'Choose a candidate who is not assigned to you.')
+    if (from.gender == null || to.gender == null || Number(from.gender) === Number(to.gender)) {
+      return fail(c, 400, 'invalid_input', 'Matchmaking requests must pair candidates of opposite genders.')
+    }
 
-    return c.json({
-      matchmaking: await deps.createMatchmaking({
-        fromCandidateIts: its, fromMemberIts: member.its, toCandidateIts: toIts, toMemberIts: to.memberIts ?? null, status,
-      }),
-    }, 201)
+    const previous = await latestPair(fromIts, toIts)
+    if (status === 2 && previous?.status === 2) return matchConflict(c, 'already_shortlisted', 'This candidate is already shortlisted.')
+    if (status === 2 && [3, 4, 5].includes(previous?.status)) return matchConflict(c, 'invalid_match_transition', 'This match has already moved past shortlisting.')
+    if (status === 3 && (previous?.status !== 2 || previous.fromCandidateIts !== fromIts || previous.toCandidateIts !== toIts)) {
+      return matchConflict(c, 'invalid_match_transition', 'Only the counselor who shortlisted this candidate can send the meeting request.')
+    }
+    if (status === 5 && previous?.status !== 4) return matchConflict(c, 'invalid_match_transition', 'Nisbat can be marked done after the meeting request is accepted.')
+
+    return recordMatchmaking(c, {
+      fromCandidateIts: fromIts, fromMemberIts: member.its, toCandidateIts: toIts, toMemberIts: to.memberIts ?? null, status,
+    })
+  })
+
+  routes.post(`/candidates/${ITS_PARAM}/matchmaking/${OTHER_ITS_PARAM}/accept-meeting`, signedIn, async c => {
+    const member = c.get('member')
+    if (!canMatch(member.role)) return fail(c, 403, 'forbidden', 'Only counselors and admins can do this.')
+    const requesterIts = Number(c.req.param('its'))
+    const recipientIts = Number(c.req.param('otherIts'))
+    const [requester, recipient] = await Promise.all([
+      deps.findCandidate(requesterIts, {}),
+      deps.findCandidate(recipientIts, scopeFor(member)),
+    ])
+    if (!requester || !recipient) return notFound(c)
+    const previous = await latestPair(requesterIts, recipientIts)
+    if (previous?.status !== 3 || previous.fromCandidateIts !== requesterIts || previous.toCandidateIts !== recipientIts) {
+      return matchConflict(c, 'invalid_match_transition', 'There is no pending meeting request for this candidate.')
+    }
+    return recordMatchmaking(c, {
+      fromCandidateIts: recipientIts, fromMemberIts: member.its,
+      toCandidateIts: requesterIts, toMemberIts: requester.memberIts ?? null, status: 4,
+    })
   })
 
   routes.post(`/candidates/${ITS_PARAM}/followups`, signedIn, async c => {

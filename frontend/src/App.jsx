@@ -7,6 +7,8 @@ import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import RegisterCandidate from './pages/RegisterCandidate'
 import CandidateDetail from './pages/CandidateDetail'
+import { FollowupDetail } from './pages/Followups'
+import CandidateSearch from './pages/CandidateSearch'
 import CandidateList from './pages/CandidateList'
 import ApprovalQueue from './pages/ApprovalQueue'
 import MemberManagement from './pages/MemberManagement'
@@ -47,7 +49,6 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [assignTo, setAssignTo] = useState('')
-  const [matchDraft, setMatchDraft] = useState({ to: '', status: '' })
   const [followupDraft, setFollowupDraft] = useState(blankFollowup)
   const menuButton = useRef(null)
   const closeButton = useRef(null)
@@ -164,7 +165,7 @@ export default function App() {
   }
 
   const openCandidate = ({ its }) => run(async isCurrent => {
-    const [candidate, available, partners] = await Promise.all([
+    const [candidate, available, identities] = await Promise.all([
       api.getCandidate(its),
       isAdmin(role) ? api.listCounselors() : [],
       role === 'Mudaresat' ? [] : api.listMatchCandidates(),
@@ -173,11 +174,22 @@ export default function App() {
     storeCandidate(candidate)
     setSelectedRecord(candidate)
     setCounselors(available)
-    setMatchCandidates(partners)
+    setMatchCandidates(identities)
     setAssignTo(available.some(counselor => counselor.its === candidate.memberIts) ? String(candidate.memberIts) : '')
-    setMatchDraft({ to: '', status: '' })
     setFollowupDraft(blankFollowup)
     setEditing(false)
+  })
+
+  const openFollowup = ({ its }) => run(async isCurrent => {
+    const candidate = await api.getCandidate(its)
+    if (!isCurrent()) return
+    view.current++
+    setSelectedRecord(candidate)
+    setFollowupDraft(blankFollowup)
+    setEditing(false)
+    setPage('followups')
+    setMenuOpen(false)
+    setNotice('')
   })
 
   const lookupCandidate = () => run(async isCurrent => {
@@ -226,24 +238,19 @@ export default function App() {
     setNotice('Returned to registering member for correction.')
   })
 
-  const addMatchmaking = () => {
-    const status = Number(matchDraft.status)
-    if (!matchDraft.to || !Number.isInteger(status) || status < 1 || status > 5) {
-      setNotice('Choose another candidate and a matchmaking status.')
-      return
-    }
-    run(async isCurrent => {
-      const matchmaking = await api.addMatchmaking(selected.its, { toIts: Number(matchDraft.to), status })
-      if (!isCurrent()) return
-      setSelectedRecord(current => ({
-        ...current,
-        mmStatus: status <= 2 ? 'Available' : 'Not Available',
-        matchmaking: [matchmaking, ...(current.matchmaking || [])],
-      }))
-      setMatchDraft({ to: '', status: '' })
-      setNotice('Matchmaking record saved.')
-    })
-  }
+  const updateMatchStatus = (toIts, status) => run(async isCurrent => {
+    const record = await api.addMatchmaking(selected.its, { toIts, status })
+    if (!isCurrent()) return
+    storeCandidate({ ...selected, mmStatus: 'Not Available', matchmaking: [record, ...(selected.matchmaking || [])] })
+    setNotice(status === 3 ? 'Meeting request sent.' : 'Nisbat marked done.')
+  })
+
+  const acceptMatchRequest = request => run(async isCurrent => {
+    const record = await api.acceptMeetingRequest(request.fromCandidateIts, request.toCandidateIts)
+    if (!isCurrent()) return
+    storeCandidate({ ...selected, mmStatus: 'Not Available', matchmaking: [record, ...(selected.matchmaking || [])] })
+    setNotice('Meeting request accepted.')
+  })
 
   const saveFollowup = () => run(async isCurrent => {
     const preferredIts = followupDraft.preferredIts === '' ? null : Number(followupDraft.preferredIts)
@@ -306,8 +313,8 @@ export default function App() {
   if (restoring) return <main className="login-wrap"><p className="login sub" role="status">Loading information…</p></main>
   if (!member) return <Login onLogin={setMember} initialError={sessionError}/>
 
-  const title = selected ? candidateName(selected) : ({
-    dashboard: 'Overview', register: 'Register a candidate',
+  const title = selected && page !== 'followups' ? candidateName(selected) : ({
+    dashboard: 'Overview', register: 'Register a candidate', followups: 'Follow-ups',
     candidates: navigation.find(item => item.id === 'candidates')?.label || 'Candidates',
     search: 'Search candidates', approvals: 'Review registrations',
     members: 'Member directory', manage: 'Manage members', reports: 'Reports',
@@ -315,13 +322,15 @@ export default function App() {
 
   let content
   if (selected) {
-    content = <CandidateDetail candidate={selected} counselors={counselors} busy={busy} role={role} profile={profile} setProfile={setProfile}
+    content = page === 'followups'
+      ? <FollowupDetail candidate={selected} busy={busy} followupDraft={followupDraft} setFollowupDraft={setFollowupDraft}
+        onBack={() => { view.current++; setPage('candidates'); setNotice('') }} onSave={saveFollowup}/>
+      : <CandidateDetail candidate={selected} counselors={counselors} busy={busy} role={role} profile={profile} setProfile={setProfile}
+      matchCandidates={matchCandidates} photoWork={localWork} onMatchAction={updateMatchStatus} onMatchAccept={acceptMatchRequest}
       editing={editing} setEditing={setEditing} assignTo={assignTo} setAssignTo={setAssignTo}
-      candidates={matchCandidates} matchDraft={matchDraft} setMatchDraft={setMatchDraft}
-      followupDraft={followupDraft} setFollowupDraft={setFollowupDraft}
       onBack={() => { view.current++; setSelectedRecord(null); setEditing(false); setNotice('') }} onSaveProfile={saveProfile}
       onApprove={approveAndAssign} onReturn={returnForCorrection}
-      onSaveMatch={addMatchmaking} onSaveFollowup={saveFollowup}/>
+      onOpenFollowup={openFollowup}/>
   } else if (page === 'register') {
     content = <RegisterCandidate role={role} step={registrationStep} setStep={setRegistrationStep} draft={draft} setDraft={setDraft} busy={busy} onLookup={lookupCandidate} onSubmit={submitCandidate}/>
   } else if (page === 'members' || page === 'manage') {
@@ -338,9 +347,11 @@ export default function App() {
     content = <div role="alert"><p className="sub">Could not load candidates.</p><button className="secondary" onClick={() => loadCandidates()}>Retry</button></div>
   } else if (page === 'dashboard') {
     content = <Dashboard role={role} candidates={candidates} onNavigate={goTo} onOpen={openCandidate}/>
-  } else if (page === 'candidates' || page === 'search') {
+  } else if (page === 'search') {
+    content = <CandidateSearch candidates={candidates} onUnauthorized={handleError}/>
+  } else if (page === 'candidates') {
     content = <CandidateList role={role} title={title} candidates={visible} query={query} setQuery={setQuery}
-      statusFilter={statusFilter} setStatusFilter={setStatusFilter} onRegister={() => navigate('register')} onOpen={openCandidate}/>
+      statusFilter={statusFilter} setStatusFilter={setStatusFilter} onRegister={() => navigate('register')} onSearch={() => goTo('search')} onOpen={openCandidate}/>
   } else if (page === 'approvals') {
     content = <ApprovalQueue candidates={pending} onOpen={openCandidate}/>
   } else {

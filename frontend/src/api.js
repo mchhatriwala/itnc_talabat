@@ -35,7 +35,12 @@ export const returnCandidate = its => candidateFrom(request(`/candidates/${its}/
 export const listCounselors = async () => (await request('/counselors')).counselors
 export const addFollowup = async (its, followup) => (await request(`/candidates/${its}/followups`, followup)).followup
 export const listMatchCandidates = async () => (await request('/match-candidates')).candidates
+export const searchMatchCandidates = async filters => {
+  const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== '' && value != null))
+  return (await request(`/match-search${query.size ? `?${query}` : ''}`)).candidates
+}
 export const addMatchmaking = async (its, matchmaking) => (await request(`/candidates/${its}/matchmaking`, matchmaking)).matchmaking
+export const acceptMeetingRequest = async (requesterIts, recipientIts) => (await request(`/candidates/${requesterIts}/matchmaking/${recipientIts}/accept-meeting`, {})).matchmaking
 
 const listedMember = member => ({ ...member, role: roleLabels[member.role] ?? member.role })
 export const listMembers = async () => (await request('/members')).members.map(listedMember)
