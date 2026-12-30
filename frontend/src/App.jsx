@@ -165,10 +165,10 @@ export default function App() {
   }
 
   const openCandidate = ({ its }) => run(async isCurrent => {
-    const [candidate, available, identities] = await Promise.all([
-      api.getCandidate(its),
+    const candidate = await api.getCandidate(its)
+    const [available, identities] = await Promise.all([
       isAdmin(role) ? api.listCounselors() : [],
-      role === 'Mudaresat' ? [] : api.listMatchCandidates(),
+      role === 'Mudaresat' || candidate.contactVisible === false ? [] : api.listMatchCandidates(),
     ])
     if (!isCurrent()) return
     storeCandidate(candidate)
@@ -325,7 +325,7 @@ export default function App() {
     content = page === 'followups'
       ? <FollowupDetail candidate={selected} busy={busy} followupDraft={followupDraft} setFollowupDraft={setFollowupDraft}
         onBack={() => { view.current++; setPage('candidates'); setNotice('') }} onSave={saveFollowup}/>
-      : <CandidateDetail candidate={selected} counselors={counselors} busy={busy} role={role} profile={profile} setProfile={setProfile}
+      : <CandidateDetail candidate={selected} counselors={counselors} busy={busy} role={role} profile={profile} setProfile={setProfile} backLabel={page === 'search' ? 'search results' : undefined}
       matchCandidates={matchCandidates} photoWork={localWork} onMatchAction={updateMatchStatus} onMatchAccept={acceptMatchRequest}
       editing={editing} setEditing={setEditing} assignTo={assignTo} setAssignTo={setAssignTo}
       onBack={() => { view.current++; setSelectedRecord(null); setEditing(false); setNotice('') }} onSaveProfile={saveProfile}
@@ -348,7 +348,7 @@ export default function App() {
   } else if (page === 'dashboard') {
     content = <Dashboard role={role} candidates={candidates} onNavigate={goTo} onOpen={openCandidate}/>
   } else if (page === 'search') {
-    content = <CandidateSearch candidates={candidates} onUnauthorized={handleError}/>
+    content = <CandidateSearch candidates={candidates} onUnauthorized={handleError} onOpenCandidate={openCandidate}/>
   } else if (page === 'candidates') {
     content = <CandidateList role={role} title={title} candidates={visible} query={query} setQuery={setQuery}
       statusFilter={statusFilter} setStatusFilter={setStatusFilter} onRegister={() => navigate('register')} onSearch={() => goTo('search')} onOpen={openCandidate}/>

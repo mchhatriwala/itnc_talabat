@@ -45,13 +45,14 @@ function ShortlistedCandidates({ candidate, matches, photoWork, busy, onAction, 
     })}</ul> : <p className="empty-inline">No candidates shortlisted yet.</p>}
   </section>
 }
-export default function CandidateDetail({ candidate, counselors, matchCandidates, photoWork = {}, busy, role, profile, setProfile, editing, setEditing, assignTo, setAssignTo, onBack, onSaveProfile, onApprove, onReturn, onOpenFollowup, onMatchAction, onMatchAccept }) {
-  const canWork = role !== 'Mudaresat'
+export default function CandidateDetail({ candidate, counselors, matchCandidates, photoWork = {}, busy, role, profile, setProfile, editing, setEditing, assignTo, setAssignTo, onBack, backLabel, onSaveProfile, onApprove, onReturn, onOpenFollowup, onMatchAction, onMatchAccept }) {
+  const previewOnly = role === 'Counselor' && candidate.contactVisible === false
+  const canWork = role !== 'Mudaresat' && !previewOnly
   return <>
-    <button className="back" onClick={onBack}>← Back to {role === 'Mudaresat' ? 'my registrations' : 'candidates'}</button>
-    <div className="page-head detail-head"><div><p className="eyebrow">ITS {candidate.its} · {candidate.branch || 'No branch'}</p><h1>{candidateName(candidate)}</h1><p className="sub">{candidate.age != null && `${candidate.age} years · `}{candidatePlace(candidate)}</p></div><Badge>{reviewLabels[candidate.reviewStatus] ?? 'Unknown'}</Badge></div>
+    <button className="back" onClick={onBack}>← Back to {backLabel || (role === 'Mudaresat' ? 'my registrations' : 'candidates')}</button>
+    <div className="page-head detail-head"><div><p className="eyebrow">ITS {candidate.its} · {candidate.branch || 'No branch'}</p><h1>{candidateName(candidate)}</h1><p className="sub">{candidate.age != null && `${candidate.age} years · `}{candidatePlace(candidate)}</p>{previewOnly && <p className="sub">Contact details are hidden because this candidate is assigned to another counselor.</p>}</div><div className="detail-head-actions">{!previewOnly && !editing && <button className="primary work-candidate-cta" onClick={() => onOpenFollowup(candidate)}>Work on the candidate</button>}<Badge>{reviewLabels[candidate.reviewStatus] ?? 'Unknown'}</Badge></div></div>
     <div className="detail-grid"><section className="section"><h2>Candidate profile</h2><SchemaFields value={editing ? profile : candidate} onChange={setProfile} editing={editing} role={role}/>
-      <div className="action-row">{editing ? <><button className="primary" disabled={busy} onClick={onSaveProfile}>Save profile</button><button className="secondary" disabled={busy} onClick={() => setEditing(false)}>Cancel</button></> : <><button className="primary" onClick={() => { setProfile({ ...candidate }); setEditing(true) }}>Edit profile</button><button className="secondary" onClick={() => onOpenFollowup(candidate)}>Work on the candidate</button></>}</div>
+      {!previewOnly && <div className="action-row">{editing ? <><button className="primary" disabled={busy} onClick={onSaveProfile}>Save profile</button><button className="secondary" disabled={busy} onClick={() => setEditing(false)}>Cancel</button></> : <button className="primary" onClick={() => { setProfile({ ...candidate }); setEditing(true) }}>Edit profile</button>}</div>}
     </section>
     {canWork && <section className="section"><h2>Candidate work</h2>
       <p className="sub">Assigned counselor: {candidate.memberName || candidate.memberIts || 'Not assigned'} · {candidate.mmStatus || 'Available'}</p>

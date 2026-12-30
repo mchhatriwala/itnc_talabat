@@ -18,7 +18,8 @@ export default function SchemaFields({ value, onChange, editing, role }) {
         {fixed('Jamaat', value.jamaat)}{fixed('Watan / location', value.watan)}{fixed('Address', value.address)}
       </div></details>
       <details><summary>Contact and record dates</summary><div className="form-grid">
-        {fixed('Phone', value.phone)}{fixed('Email', value.email)}{fixed('WhatsApp', value.whatsapp)}
+        {value.contactVisible !== false && <>{fixed('Phone', value.phone)}{fixed('Email', value.email)}{fixed('WhatsApp', value.whatsapp)}</>}
+        {value.contactVisible === false && <p className="contact-restricted">Contact details are available to the assigned counselor.</p>}
         {value.lastSyncedAt && fixed('Last synced from ITS', formatDate(value.lastSyncedAt))}
         {value.dateCreated && fixed('Candidate record created', formatDate(value.dateCreated))}
         {role !== 'Mudaresat' && value.registeredByIts && fixed('Registering member ITS ID', value.registeredByIts)}

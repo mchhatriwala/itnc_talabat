@@ -13,7 +13,7 @@ const latestPairs = candidate => {
   return latest
 }
 
-export default function CandidateSearch({ candidates: myCandidates, onUnauthorized }) {
+export default function CandidateSearch({ candidates: myCandidates, onUnauthorized, onOpenCandidate }) {
   const [filters, setFilters] = useState(blankFilters)
   const [results, setResults] = useState([])
   const [allCandidates, setAllCandidates] = useState([])
@@ -128,7 +128,7 @@ export default function CandidateSearch({ candidates: myCandidates, onUnauthoriz
       {loading ? <p className="sub" role="status">Searching candidates…</p> : error ? <div role="alert"><p className="sub">{error}</p><button className="secondary" onClick={() => search()}>Try again</button></div>
         : results.length ? <div className="search-result-list">{results.map(candidate => <article className="search-result-card" key={candidate.its}>
           <div className="search-result-main"><div className="search-result-title"><h3>{candidateName(candidate)}</h3><span>ITS {candidate.its}</span></div><p>{[candidate.gender == null ? null : Number(candidate.gender) === 0 ? 'Male' : 'Female', candidate.age ? `${candidate.age} years` : null, candidate.jamaat, candidate.branch, candidate.darajah != null ? `Darajah ${candidate.darajah}` : null].filter(Boolean).join(' · ') || 'Details not provided'}</p></div>
-          <div className="search-result-meta"><span className="badge">{reviewLabels[candidate.reviewStatus] ?? 'Unknown'}</span><button className="secondary" disabled={!hasOppositeSource(candidate)} title={!hasOppositeSource(candidate) ? 'An approved opposite-gender candidate must be assigned to you.' : undefined} onClick={() => openShortlist(candidate)}>Shortlist</button></div>
+          <div className="search-result-meta"><span className="badge">{reviewLabels[candidate.reviewStatus] ?? 'Unknown'}</span><button className="secondary" onClick={() => onOpenCandidate(candidate)}>View profile</button><button className="secondary" disabled={!hasOppositeSource(candidate)} title={!hasOppositeSource(candidate) ? 'An approved opposite-gender candidate must be assigned to you.' : undefined} onClick={() => openShortlist(candidate)}>Shortlist</button></div>
         </article>)}</div> : <p className="empty">No candidates match these filters.</p>}
     </section>
     {activeTarget && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) closeModal() }}><section className="shortlist-modal" role="dialog" aria-modal="true" aria-labelledby="shortlist-dialog-title">

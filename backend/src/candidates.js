@@ -136,8 +136,16 @@ export function candidateRoutes(deps) {
   })
 
   const candidateWithWork = async (candidate, member) => {
+    const canSeeContact = member.role !== 'counselor' || candidate.memberIts === member.its
+    const profile = publicCandidate(candidate, member)
+    if (!canSeeContact) {
+      const safeProfile = { ...profile }
+      for (const field of ['phone', 'email', 'whatsapp', 'address', 'memberIts', 'memberName', 'mmStatus']) delete safeProfile[field]
+      return { ...safeProfile, contactVisible: false }
+    }
     const visible = {
-      ...publicCandidate(candidate, member),
+      ...profile,
+      contactVisible: true,
       followups: publicFollowups(await deps.listFollowups(candidate.its), member),
     }
     if (member.role === 'mudaresat') return visible
@@ -162,6 +170,7 @@ export function candidateRoutes(deps) {
     const member = c.get('member')
     const its = Number(c.req.param('its'))
     const candidate = await deps.findCandidate(its, scopeFor(member))
+      ?? (member.role === 'counselor' ? await deps.findCandidate(its, {}) : null)
     if (!candidate) return notFound(c)
     return c.json({ candidate: await candidateWithWork(candidate, member) })
   })
