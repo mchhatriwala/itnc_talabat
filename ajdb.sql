@@ -71,7 +71,7 @@ INSERT INTO matchmaking_status (id, status) VALUES
   (1, 'Available'),
   (2, 'Shortlisted'),
   (3, 'Pending Meeting Request'),
-  (4, 'Accepted Meeting Request'),
+  (4, 'Meeting Request Accepted'),
   (5, 'Nisbat Done');
 
 CREATE TABLE matchmaking (
