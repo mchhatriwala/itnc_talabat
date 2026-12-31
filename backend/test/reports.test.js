@@ -48,10 +48,10 @@ test('super admin can generate a report', async () => {
   }])
 })
 
-test('reports are limited to super admins and valid filters', async () => {
+test('reports are limited to admins and valid filters', async () => {
   const { call } = setup()
   assert.equal((await call(30000002, '/reports')).status, 403)
-  assert.equal((await call(30000003, '/reports')).status, 403)
+  assert.equal((await call(30000003, '/reports')).status, 200)
   assert.equal((await call(30000004, '/reports?from=2026-13-01')).status, 400)
   assert.equal((await call(30000004, '/reports?gender=2')).status, 400)
   assert.equal((await call(30000004, '/reports?reviewStatus=unknown')).status, 400)

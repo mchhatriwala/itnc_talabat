@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { connect, createCandidate, createFollowup, createMatchmaking, createMember, createProfileUpdate, findCandidate, findMember, listCandidates, listCounselors, listFollowups, listMatchCandidates, listMatchmaking, listMembers, listProfileUpdates, readMember, readReport, updateCandidate, updateMember } from '../src/db.js'
+import { connect, createCandidate, createFollowup, createMatchmaking, createMember, createProfileUpdate, findCandidate, findMember, listCandidates, listCounselors, listFollowups, listMatchCandidates, listMatchmaking, listMembers, listProfileUpdates, readMember, readReport, searchMatchCandidates, updateCandidate, updateMember } from '../src/db.js'
 
 const url = process.env.DATABASE_URL
 
@@ -59,6 +59,26 @@ test('candidates are read from MySQL within a scope', { skip: !url }, async t =>
   const counselors = (await listCounselors(db)).filter(counselor => counselor.its > 99999900)
   assert.deepEqual(counselors, [{ its: 99999912, name: 'Counselor' }])
   assert.equal(await findCandidate(db, 99999914, { memberIts: 99999912 }), null)
+})
+
+test('match search in MySQL returns only candidates assigned to another member', { skip: !url }, async t => {
+  const db = await connect(url)
+  t.after(() => db.end())
+  await db.beginTransaction()
+  await db.execute(`INSERT INTO mumin (ITS, name_en) VALUES
+    (99999941, 'Searcher'), (99999942, 'Other Counselor'),
+    (99999943, 'Mine'), (99999944, 'Theirs'), (99999945, 'Unassigned')`)
+  await db.execute(`INSERT INTO member (ITS, role, is_active, password_hash) VALUES
+    (99999941, 'counselor', 1, 'hash'), (99999942, 'counselor', 1, 'hash')`)
+  await db.execute(`INSERT INTO candidate (ITS, member_ITS, registered_byITS, reg_status, branch) VALUES
+    (99999943, 99999941, 99999941, 2, 'SearchTestBranch'),
+    (99999944, 99999942, 99999941, 2, 'SearchTestBranch'),
+    (99999945, NULL, 99999941, 0, 'SearchTestBranch')`)
+
+  const results = await searchMatchCandidates(db, { excludeMemberIts: 99999941, branch: 'SearchTestBranch' })
+  assert.deepEqual(results.map(candidate => candidate.its), [99999944])
+  const all = await searchMatchCandidates(db, { branch: 'SearchTestBranch' })
+  assert.deepEqual(all.map(candidate => candidate.its), [99999943, 99999944])
 })
 
 test('candidates are created and updated in MySQL', { skip: !url }, async t => {

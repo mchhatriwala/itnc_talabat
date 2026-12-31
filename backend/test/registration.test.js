@@ -7,6 +7,8 @@ const members = {
   30000001: { its: 30000001, name: 'Mudaresat', role: 'mudaresat', isActive: true },
   30000002: { its: 30000002, name: 'Counselor', role: 'counselor', isActive: true },
   30000003: { its: 30000003, name: 'Admin', role: 'admin', isActive: true },
+  30000004: { its: 30000004, name: 'Super', role: 'super_admin', isActive: true },
+  30000005: { its: 30000005, name: 'Other Admin', role: 'admin', isActive: true },
 }
 
 const matches = (candidate, scope) => Object.entries(scope).every(([key, value]) => candidate[key] === value)
@@ -121,6 +123,21 @@ test('an admin approves a pending candidate and assigns a counselor', async () =
   assert.equal(candidate.reviewStatus, 'approved')
   assert.equal(candidate.memberIts, 30000002)
   assert.equal((await call(30000002, 'GET', '/candidates/40000001')).status, 200)
+})
+
+test('an admin can assign a candidate to themselves only', async () => {
+  const call = setup([pending])
+  const approve = (member, counselorIts) => call(member, 'POST', '/candidates/40000001/approve', { counselorIts })
+
+  assert.equal((await approve(30000003, 30000005)).status, 400)
+  assert.equal((await approve(30000004, 30000004)).status, 400)
+  assert.equal((await approve(30000004, 30000003)).status, 400)
+
+  const response = await approve(30000003, 30000003)
+  assert.equal(response.status, 200)
+  const { candidate } = await response.json()
+  assert.equal(candidate.reviewStatus, 'approved')
+  assert.equal(candidate.memberIts, 30000003)
 })
 
 test('an admin returns a pending candidate for correction', async () => {

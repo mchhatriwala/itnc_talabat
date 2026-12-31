@@ -57,11 +57,22 @@ test('counselors and admins can list members without passwords', async () => {
   assert.equal(listed.status, 200)
   const { members: rows } = await listed.json()
   assert.equal(rows.some(member => member.passwordHash), false)
-  assert.deepEqual(rows.find(member => member.its === 30000002), {
+  const everyone = (await (await call(30000004, 'GET', '/members')).json()).members
+  assert.deepEqual(everyone.find(member => member.its === 30000002), {
     its: 30000002, name: 'Counselor', role: 'counselor', isActive: true, phone: '222', email: 'c@x',
   })
   assert.equal((await call(30000001, 'GET', '/members')).status, 403)
   assert.deepEqual((await (await call(30000003, 'GET', '/members?q=Inactive')).json()).members.map(member => member.its), [30000005])
+})
+
+test('each role sees only its permitted members in the directory', async () => {
+  const call = setup()
+  const listed = async (member, query = '') => (await (await call(member, 'GET', `/members${query}`)).json()).members.map(row => row.its)
+
+  assert.deepEqual(await listed(30000002), [30000005])
+  assert.deepEqual(await listed(30000002, '?q=Admin'), [])
+  assert.deepEqual(await listed(30000003), [30000001, 30000002, 30000003, 30000005])
+  assert.deepEqual(await listed(30000004), [30000001, 30000002, 30000003, 30000004, 30000005])
 })
 
 test('admins can add a member from ITS details', async () => {
