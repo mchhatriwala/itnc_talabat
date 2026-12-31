@@ -7,7 +7,9 @@ async function request(path, body, method = 'POST') {
   })
   const data = await response.json().catch(() => null)
   if (!response.ok) {
-    throw Object.assign(new Error(data?.error?.message ?? 'Something went wrong. Please try again.'), { status: response.status })
+    throw Object.assign(new Error(data?.error?.message ?? 'Something went wrong. Please try again.'), {
+      status: response.status, code: data?.error?.code, candidate: data?.candidate,
+    })
   }
   return data
 }
@@ -31,7 +33,8 @@ export const lookupIts = async its => (await request(`/its/${its}`)).mumin
 export const createCandidate = (its, profile) => candidateFrom(request('/candidates', { its, ...profile }))
 export const updateCandidate = (its, profile) => candidateFrom(request(`/candidates/${its}`, profile, 'PATCH'))
 export const approveCandidate = (its, counselorIts) => candidateFrom(request(`/candidates/${its}/approve`, { counselorIts }))
-export const returnCandidate = its => candidateFrom(request(`/candidates/${its}/return`, {}))
+export const returnCandidate = (its, reason) => candidateFrom(request(`/candidates/${its}/return`, { reason }))
+export const assignCandidate = (its, counselorIts) => candidateFrom(request(`/candidates/${its}/assign`, { counselorIts }))
 export const listCounselors = async () => (await request('/counselors')).counselors
 export const addFollowup = async (its, followup) => (await request(`/candidates/${its}/followups`, followup)).followup
 export const listMatchCandidates = async () => (await request('/match-candidates')).candidates

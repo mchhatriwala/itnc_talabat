@@ -9,6 +9,7 @@ export const navFor = role => [
   ] : []),
   ...(role === 'Admin' ? [{ id: 'candidates', label: 'My assigned candidates' }] : []),
   ...(role === 'Admin' || role === 'Super Admin' ? [
+    { id: 'all', label: 'All candidates' },
     { id: 'search', label: 'Search candidates' },
     { id: 'approvals', label: 'Review registrations' },
     { id: 'members', label: 'Member directory' },

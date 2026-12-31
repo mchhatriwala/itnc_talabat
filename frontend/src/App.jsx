@@ -19,6 +19,7 @@ const blankFollowup = { conversation: '', communication: '', newChallenge: '', m
 const blankMember = { its: '', role: 'Counselor', password: '' }
 const roleValues = { Counselor: 'counselor', Mudaresat: 'mudaresat', Admin: 'admin' }
 const blankReport = { from: '', to: '', gender: '', reviewStatus: '', matchStatus: '', watan: '', memberIts: '' }
+const blankListFilters = { gender: '', mmStatus: '', watan: '', memberIts: '', ageMin: '', ageMax: '' }
 
 export default function App() {
   const [member, setMember] = useState(null)
@@ -47,6 +48,11 @@ export default function App() {
   const [draft, setDraft] = useState(blankDraft)
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [listFilters, setListFilters] = useState(blankListFilters)
+  const [returnReason, setReturnReason] = useState('')
+  const [existingCandidate, setExistingCandidate] = useState(null)
+  const [submittedIts, setSubmittedIts] = useState(null)
+  const [shortlistTarget, setShortlistTarget] = useState(null)
   const [notice, setNotice] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [assignTo, setAssignTo] = useState('')
@@ -87,6 +93,11 @@ export default function App() {
     setReportFilters(blankReport)
     setQuery('')
     setStatusFilter('')
+    setListFilters(blankListFilters)
+    setReturnReason('')
+    setExistingCandidate(null)
+    setSubmittedIts(null)
+    setShortlistTarget(null)
     setMember(null)
     setSessionError(message)
   }
@@ -136,11 +147,26 @@ export default function App() {
   const selected = selectedRecord && { ...selectedRecord, ...localWork[selectedRecord.its] }
   const pending = candidates.filter(candidate => candidate.reviewStatus === 'pending')
   const navigation = navFor(role)
-  const visible = useMemo(() => candidates
-    .filter(candidate => role !== 'Admin' || candidate.memberIts === member.its)
-    .filter(candidate => `${candidate.nameEn ?? ''} ${candidate.nameAr ?? ''} ${candidate.its} ${candidate.watan ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
-    .filter(candidate => !statusFilter || candidate.reviewStatus === statusFilter),
-  [candidates, query, statusFilter, member])
+  useEffect(() => {
+    if (isAdmin(role) && ['dashboard', 'all', 'approvals'].includes(page) && memberLoad !== 'ready') loadMembers(true)
+  }, [role, page])
+
+  const matchesList = candidate => {
+    const text = `${candidate.nameEn ?? ''} ${candidate.nameAr ?? ''} ${candidate.its} ${candidate.watan ?? ''}`.toLowerCase()
+    const age = candidate.age == null ? null : Number(candidate.age)
+    return text.includes(query.trim().toLowerCase())
+      && (!statusFilter || candidate.reviewStatus === statusFilter)
+      && (!listFilters.gender || String(candidate.gender) === listFilters.gender)
+      && (!listFilters.mmStatus || candidate.mmStatus === listFilters.mmStatus)
+      && (!listFilters.watan || (candidate.watan ?? '').toLowerCase().includes(listFilters.watan.trim().toLowerCase()))
+      && (!listFilters.memberIts || String(candidate.memberIts) === listFilters.memberIts)
+      && (!listFilters.ageMin || (age != null && age >= Number(listFilters.ageMin)))
+      && (!listFilters.ageMax || (age != null && age <= Number(listFilters.ageMax)))
+  }
+  const assigned = useMemo(() => candidates.filter(candidate => candidate.memberIts === member.its
+    || (role === 'Counselor' && candidate.registeredByIts === member.its && candidate.memberIts == null)), [candidates, member, role])
+  const visible = useMemo(() => (page === 'all' ? candidates : role === 'Counselor' || role === 'Admin' ? assigned : candidates).filter(matchesList),
+    [candidates, assigned, page, role, query, statusFilter, listFilters])
 
   const storeCandidate = candidate => {
     if (sessionId.current !== session) return
@@ -164,7 +190,10 @@ export default function App() {
     if (nextPage === 'register') {
       setRegistrationStep(1)
       setDraft(blankDraft)
+      setExistingCandidate(null)
+      setSubmittedIts(null)
     }
+    if (nextPage !== 'search') setShortlistTarget(null)
   }
 
   const openCandidate = ({ its }) => run(async isCurrent => {
@@ -196,32 +225,45 @@ export default function App() {
   })
 
   const lookupCandidate = () => run(async isCurrent => {
-    const mumin = await api.lookupIts(draft.its)
-    if (!isCurrent()) return
-    setDraft(current => ({ ...current, ...mumin }))
-    setRegistrationStep(2)
+    try {
+      const mumin = await api.lookupIts(draft.its)
+      if (!isCurrent()) return
+      setExistingCandidate(null)
+      setDraft(current => ({ ...current, ...mumin }))
+      setRegistrationStep(2)
+    } catch (error) {
+      if (error.code === 'already_registered') {
+        if (!isCurrent()) return
+        setExistingCandidate(error.candidate ?? { restricted: true })
+        return
+      }
+      throw error
+    }
   })
 
   const submitCandidate = () => run(async isCurrent => {
     const candidate = await api.createCandidate(draft.its, profileOf(draft))
-    if (role !== 'Counselor') storeCandidate(candidate)
+    storeCandidate(candidate)
     saveLocalWork(candidate.its, photosOf(draft))
     if (!isCurrent()) return
+    setSubmittedIts(candidate.its)
     setDraft(blankDraft)
+    setRegistrationStep(4)
     setNotice('Candidate registration has been submitted for admin review.')
-    setPage(role === 'Mudaresat' ? 'candidates' : 'dashboard')
   })
 
   const saveProfile = () => run(async isCurrent => {
     const before = profileOf(selected)
     const changes = Object.fromEntries(Object.entries(profileOf(profile)).filter(([field, value]) => value !== before[field]))
     const changed = Object.keys(changes).length > 0
-    if (changed) storeCandidate(await api.updateCandidate(selected.its, changes))
+    const saved = changed ? await api.updateCandidate(selected.its, changes) : selected
+    if (changed) storeCandidate(saved)
     saveLocalWork(selected.its, photosOf(profile))
     if (!isCurrent()) return
     setEditing(false)
-    const resubmitted = role === 'Mudaresat' || selected.reviewStatus === 'returned'
-    setNotice(!changed ? 'No profile changes to save.' : resubmitted ? 'Profile changes submitted for review.' : 'Profile changes saved.')
+    const resubmitted = selected.reviewStatus === 'returned'
+    const updated = saved.lastUpdated || saved.dateCreated
+    setNotice(!changed ? 'No profile changes to save.' : `${resubmitted ? 'Profile changes submitted for review.' : 'Profile changes saved.'}${updated ? ` Updated ${new Date(updated).toLocaleString('en-GB')}.` : ''}`)
   })
 
   const approveAndAssign = () => {
@@ -236,10 +278,29 @@ export default function App() {
     })
   }
 
-  const returnForCorrection = () => run(async () => {
-    storeCandidate(await api.returnCandidate(selected.its))
-    setNotice('Returned to registering member for correction.')
-  })
+  const returnForCorrection = () => {
+    if (!returnReason.trim()) {
+      setNotice('Enter a reason for returning this registration.')
+      return
+    }
+    run(async () => {
+      storeCandidate(await api.returnCandidate(selected.its, returnReason.trim()))
+      setReturnReason('')
+      setNotice('Returned to registering member for correction.')
+    })
+  }
+
+  const reassignCandidate = () => {
+    if (!assignTo) {
+      setNotice('Choose a counselor before reassigning this candidate.')
+      return
+    }
+    run(async () => {
+      const candidate = await api.assignCandidate(selected.its, Number(assignTo))
+      storeCandidate(candidate)
+      setNotice(`Reassigned to ${candidate.memberName || candidate.memberIts}.`)
+    })
+  }
 
   const updateMatchStatus = (toIts, status) => run(async isCurrent => {
     const record = await api.addMatchmaking(selected.its, { toIts, status })
@@ -309,7 +370,7 @@ export default function App() {
 
   const goTo = nextPage => {
     navigate(nextPage)
-    if (loadState === 'ready' && ['dashboard', 'candidates', 'search', 'approvals'].includes(nextPage)) loadCandidates(true)
+    if (loadState === 'ready' && ['dashboard', 'candidates', 'all', 'search', 'approvals'].includes(nextPage)) loadCandidates(true)
     if (['members', 'manage', 'reports'].includes(nextPage)) loadMembers(memberLoad === 'ready')
   }
 
@@ -319,7 +380,7 @@ export default function App() {
   const title = followupOpen ? 'Follow-ups' : selected ? candidateName(selected) : ({
     dashboard: 'Overview', register: 'Register a candidate',
     candidates: navigation.find(item => item.id === 'candidates')?.label || 'Candidates',
-    search: 'Search candidates', approvals: 'Review registrations',
+    all: 'All candidates', search: 'Search candidates', approvals: 'Review registrations',
     members: 'Member directory', manage: 'Manage members', reports: 'Reports',
   }[page] || 'Overview')
 
@@ -331,11 +392,14 @@ export default function App() {
       : <CandidateDetail candidate={selected} counselors={counselors} busy={busy} role={role} memberIts={member.its} profile={profile} setProfile={setProfile} backLabel={page === 'search' ? 'search results' : undefined}
       matchCandidates={matchCandidates} photoWork={localWork} onMatchAction={updateMatchStatus} onMatchAccept={acceptMatchRequest}
       editing={editing} setEditing={setEditing} assignTo={assignTo} setAssignTo={setAssignTo}
+      returnReason={returnReason} setReturnReason={setReturnReason}
       onBack={() => { view.current++; setSelectedRecord(null); setEditing(false); setNotice('') }} onSaveProfile={saveProfile}
-      onApprove={approveAndAssign} onReturn={returnForCorrection}
+      onApprove={approveAndAssign} onReturn={returnForCorrection} onReassign={reassignCandidate}
+      onShortlist={() => { setShortlistTarget(selected); goTo('search') }}
       onOpenFollowup={openFollowup}/>
   } else if (page === 'register') {
-    content = <RegisterCandidate role={role} step={registrationStep} setStep={setRegistrationStep} draft={draft} setDraft={setDraft} busy={busy} onLookup={lookupCandidate} onSubmit={submitCandidate}/>
+    content = <RegisterCandidate role={role} step={registrationStep} setStep={setRegistrationStep} draft={draft} setDraft={setDraft} busy={busy} onLookup={lookupCandidate} onSubmit={submitCandidate}
+      existingCandidate={existingCandidate} submittedIts={submittedIts} onOpenExisting={() => existingCandidate?.its && openCandidate(existingCandidate)} onDone={() => goTo('dashboard')}/>
   } else if (page === 'members' || page === 'manage') {
     content = memberLoad === 'loading' ? <p className="sub" role="status">Loading information…</p>
       : memberLoad === 'error' ? <div role="alert"><p className="sub">Could not load members.</p><button className="secondary" onClick={() => loadMembers()}>Retry</button></div>
@@ -349,19 +413,21 @@ export default function App() {
   } else if (loadState === 'error') {
     content = <div role="alert"><p className="sub">Could not load candidates.</p><button className="secondary" onClick={() => loadCandidates()}>Retry</button></div>
   } else if (page === 'dashboard') {
-    content = <Dashboard role={role} candidates={candidates} onNavigate={goTo} onOpen={openCandidate}/>
+    content = <Dashboard role={role} memberIts={member.its} candidates={candidates} onNavigate={goTo} onOpen={openCandidate}/>
   } else if (page === 'search') {
     content = null
-  } else if (page === 'candidates') {
-    content = <CandidateList role={role} title={title} candidates={visible} query={query} setQuery={setQuery}
-      statusFilter={statusFilter} setStatusFilter={setStatusFilter} onRegister={() => navigate('register')} onSearch={() => goTo('search')} onOpen={openCandidate}/>
+  } else if (page === 'candidates' || page === 'all') {
+    content = <CandidateList role={role} title={title} page={page} candidates={visible} query={query} setQuery={setQuery}
+      statusFilter={statusFilter} setStatusFilter={setStatusFilter} filters={listFilters} setFilters={setListFilters}
+      counselors={members} onRegister={() => navigate('register')} onSearch={() => goTo('search')} onOpen={openCandidate}
+      onClear={() => { setQuery(''); setStatusFilter(''); setListFilters(blankListFilters) }}/>
   } else if (page === 'approvals') {
     content = <ApprovalQueue candidates={pending} onOpen={openCandidate}/>
   } else {
     content = <Dashboard role={role} candidates={candidates} onNavigate={goTo} onOpen={openCandidate}/>
   }
   const search = page === 'search' && loadState === 'ready' && <div hidden={!!selected}>
-    <CandidateSearch candidates={candidates} onUnauthorized={handleError} onOpenCandidate={openCandidate}/>
+    <CandidateSearch role={role} candidates={candidates} initialTarget={shortlistTarget} onTargetOpened={() => setShortlistTarget(null)} onUnauthorized={handleError} onOpenCandidate={openCandidate}/>
   </div>
 
   return <div className="app" onKeyDown={event => { if (event.key === 'Escape') setMenuOpen(false) }}>

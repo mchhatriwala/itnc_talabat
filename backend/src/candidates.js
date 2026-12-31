@@ -13,17 +13,41 @@ const scopeFor = ({ its, role }) => ({
 }[role] ?? {})
 
 const publicCandidate = (candidate, member) => {
-  const { memberIts, memberName, mmStatus, ...rest } = candidate
+  const { memberIts, memberName, mmStatus, incomingMeeting, ...rest } = candidate
   const visible = member.role === 'mudaresat' ? rest : candidate
   return { ...visible, reviewStatus: REVIEW_STATUSES[candidate.reviewStatus] ?? null }
 }
 
-const publicFollowups = (followups, member) => followups.map(({ memberIts, ...followup }) => (
-  member.role === 'mudaresat' ? followup : { memberIts, ...followup }
+const publicSearch = (candidate, member) => {
+  const visible = publicCandidate(candidate, member)
+  if (member.role !== 'counselor') return visible
+  const { memberIts, memberName, mmStatus, incomingMeeting, ...rest } = visible
+  return rest
+}
+
+const publicFollowups = (followups, member) => followups.map(({ memberIts, memberName, ...followup }) => (
+  member.role === 'mudaresat' ? followup : { memberIts, memberName, ...followup }
 ))
+
+const LOOKUP_FIELDS = ['its', 'nameEn', 'nameAr', 'age', 'gender', 'height', 'maritalStatus', 'jamaat', 'watan']
+const publicLookup = mumin => Object.fromEntries(LOOKUP_FIELDS.map(field => [field, mumin[field] ?? null]))
+
+const canOpen = (candidate, member) => ({
+  mudaresat: candidate.registeredByIts === member.its,
+  counselor: candidate.memberIts === member.its || candidate.registeredByIts === member.its || candidate.memberIts != null,
+}[member.role] ?? true)
+
+const returnReasonOf = updates => {
+  for (const update of updates) {
+    const reason = update.changes?.return_reason?.new ?? update.changes?.returnReason?.new
+    if (reason) return reason
+  }
+  return null
+}
 
 const CHANGE_FIELDS = {
   member_ITS: 'memberIts', review_status: 'reviewStatus', reg_status: 'reviewStatus', mm_status: 'mmStatus',
+  return_reason: 'returnReason',
   branch: 'branch', darajah: 'darajah', mother_name: 'motherName', qualification: 'qualification', about: 'about',
   hobbies: 'hobbies', spouse_preferences: 'spousePreferences', parents_view: 'parentsView',
 }
@@ -98,7 +122,12 @@ export function candidateRoutes(deps) {
   const signedIn = requireMember(deps)
 
   const lookup = async (c, its) => {
-    if (await deps.findCandidate(its, {})) return { error: alreadyRegistered(c) }
+    const existing = await deps.findCandidate(its, {})
+    if (existing) {
+      const body = { error: { code: 'already_registered', message: 'This candidate is already registered.' } }
+      if (canOpen(existing, c.get('member'))) body.candidate = { its: existing.its, nameEn: existing.nameEn }
+      return { error: c.json(body, 409) }
+    }
     try {
       const mumin = await deps.fetchMumin(its)
       return mumin ? { mumin } : { error: fail(c, 404, 'not_found', 'ITS ID not found.') }
@@ -108,18 +137,46 @@ export function candidateRoutes(deps) {
     }
   }
 
+  const findAccessible = async (its, member, { preview = false } = {}) => {
+    const scoped = await deps.findCandidate(its, scopeFor(member))
+    if (scoped) return scoped
+    if (member.role !== 'counselor') return null
+    const other = await deps.findCandidate(its, {})
+    if (!other) return null
+    if (other.registeredByIts === member.its && (other.memberIts == null || other.memberIts === member.its)) return other
+    if (preview && other.memberIts != null) return other
+    return null
+  }
+
+  const listVisible = async (member, filter) => {
+    const listed = await deps.listCandidates({ ...scopeFor(member), ...filter })
+    if (member.role !== 'counselor') return listed
+    const own = await deps.listCandidates({ registeredByIts: member.its, ...filter })
+    const seen = new Set(listed.map(candidate => candidate.its))
+    return [...listed, ...own.filter(candidate => candidate.memberIts == null && !seen.has(candidate.its))]
+  }
+
   routes.get(`/its/${ITS_PARAM}`, signedIn, async c => {
     const { mumin, error } = await lookup(c, Number(c.req.param('its')))
-    return error ?? c.json({ mumin })
+    return error ?? c.json({ mumin: publicLookup(mumin) })
   })
 
   routes.get('/candidates', signedIn, async c => {
-    const { q, status } = c.req.query()
-    const reviewStatus = status ? REVIEW_STATUSES.indexOf(status) : undefined
+    const query = c.req.query()
+    const reviewStatus = query.status ? REVIEW_STATUSES.indexOf(query.status) : undefined
     if (reviewStatus === -1) return fail(c, 400, 'invalid_input', 'Unknown review status.')
+    const gender = query.gender === undefined || query.gender === '' ? undefined : query.gender === '0' || query.gender === '1' ? Number(query.gender) : null
+    const memberIts = query.memberIts === undefined || query.memberIts === '' ? undefined : isValidIts(Number(query.memberIts)) ? Number(query.memberIts) : null
+    const mmStatus = query.mmStatus === undefined || query.mmStatus === '' ? undefined : ['Available', 'Not Available'].includes(query.mmStatus) ? query.mmStatus : null
+    const watan = query.watan?.trim() || undefined
+    if (gender === null || memberIts === null || mmStatus === null || (watan && watan.length > 50)) {
+      return fail(c, 400, 'invalid_input', 'Check the candidate filters and try again.')
+    }
 
     const member = c.get('member')
-    const candidates = await deps.listCandidates({ ...scopeFor(member), search: q?.trim(), reviewStatus })
+    const filter = { search: query.q?.trim(), reviewStatus, gender, mmStatus, watan }
+    if (memberIts !== undefined && member.role !== 'counselor' && member.role !== 'mudaresat') filter.memberIts = memberIts
+    const candidates = await listVisible(member, filter)
     return c.json({ candidates: candidates.map(candidate => publicCandidate(candidate, member)) })
   })
 
@@ -129,65 +186,75 @@ export function candidateRoutes(deps) {
     const profile = isValidIts(its) && parseProfile(fields)
     if (!profile) return invalidProfile(c)
 
-    const { mumin, error } = await lookup(c, its)
-    if (error) return error
+    const existing = await deps.findCandidate(its, {})
+    if (existing) return alreadyRegistered(c)
+    let mumin
+    try {
+      mumin = await deps.fetchMumin(its)
+    } catch (error) {
+      if (error.code !== 'its_unavailable') throw error
+      return fail(c, 502, 'its_unavailable', 'Could not fetch ITS details. Please try again.')
+    }
+    if (!mumin) return fail(c, 404, 'not_found', 'ITS ID not found.')
     if (!await deps.createCandidate(mumin, { ...profile, registeredByIts: member.its })) return alreadyRegistered(c)
     return c.json({ candidate: publicCandidate(await deps.findCandidate(its, {}), member) }, 201)
   })
 
   const candidateWithWork = async (candidate, member) => {
-    const canSeeContact = member.role !== 'counselor' || candidate.memberIts === member.its
+    const canSeeContact = member.role !== 'counselor'
+      || candidate.memberIts === member.its
+      || (candidate.registeredByIts === member.its && candidate.memberIts == null)
     const profile = publicCandidate(candidate, member)
     if (!canSeeContact) {
       const safeProfile = { ...profile }
       for (const field of ['phone', 'email', 'whatsapp', 'address', 'memberIts', 'memberName', 'mmStatus']) delete safeProfile[field]
       return { ...safeProfile, contactVisible: false }
     }
+    const updates = await deps.listProfileUpdates(candidate.its)
     const visible = {
       ...profile,
       contactVisible: true,
       followups: publicFollowups(await deps.listFollowups(candidate.its), member),
+      returnReason: candidate.reviewStatus === REVIEW_STATUS.returned ? returnReasonOf(updates) : null,
     }
     if (member.role === 'mudaresat') return visible
     return {
       ...visible,
       matchmaking: await deps.listMatchmaking(candidate.its),
-      activity: publicActivity(candidate, await deps.listProfileUpdates(candidate.its)),
+      activity: publicActivity(candidate, updates),
     }
   }
 
-  const recordReview = async (candidate, member, reviewStatus) => {
-    if (candidate.reviewStatus === reviewStatus) return
+  const recordReview = async (candidate, member, reviewStatus, returnReason) => {
+    if (candidate.reviewStatus === reviewStatus && !returnReason) return
+    const changes = { review_status: { old: candidate.reviewStatus, new: reviewStatus } }
+    if (returnReason) changes.return_reason = { old: null, new: returnReason }
     await deps.createProfileUpdate({
       candidateIts: candidate.its,
       memberIts: candidate.memberIts ?? null,
       editorIts: member.its,
-      changes: { review_status: { old: candidate.reviewStatus, new: reviewStatus } },
+      changes,
     })
   }
 
   routes.get(`/candidates/${ITS_PARAM}`, signedIn, async c => {
     const member = c.get('member')
-    const its = Number(c.req.param('its'))
-    let candidate = await deps.findCandidate(its, scopeFor(member))
-    if (!candidate && member.role === 'counselor') {
-      const other = await deps.findCandidate(its, {})
-      if (other?.memberIts != null) candidate = other
-    }
+    const candidate = await findAccessible(Number(c.req.param('its')), member, { preview: true })
     if (!candidate) return notFound(c)
     return c.json({ candidate: await candidateWithWork(candidate, member) })
   })
 
   routes.get('/match-candidates', signedIn, async c => {
-    if (!canMatch(c.get('member').role)) return fail(c, 403, 'forbidden', 'Only counselors and admins can do this.')
-    return c.json({ candidates: await deps.listMatchCandidates() })
+    const member = c.get('member')
+    if (!canMatch(member.role)) return fail(c, 403, 'forbidden', 'Only counselors and admins can do this.')
+    return c.json({ candidates: await deps.listMatchCandidates(member.role === 'counselor' ? { memberIts: member.its } : {}) })
   })
 
   routes.get('/match-search', signedIn, async c => {
     const member = c.get('member')
     if (!canMatch(member.role)) return fail(c, 403, 'forbidden', 'Only counselors and admins can search candidates.')
     const query = c.req.query()
-    const allowed = new Set(['its', 'name', 'jamaat', 'branch', 'ageMin', 'ageMax', 'darajahMin', 'darajahMax'])
+    const allowed = new Set(['its', 'name', 'jamaat', 'branch', 'ageMin', 'ageMax', 'darajahMin', 'darajahMax', 'gender', ...(member.role === 'counselor' ? [] : ['mmStatus'])])
     if (Object.keys(query).some(key => !allowed.has(key))) return fail(c, 400, 'invalid_input', 'Check the search filters and try again.')
     const integer = value => value === undefined || value === '' ? undefined : /^\d+$/.test(value) ? Number(value) : null
     const its = query.its === undefined || query.its === '' ? undefined : /^[1-9][0-9]{7}$/.test(query.its) ? Number(query.its) : null
@@ -195,7 +262,9 @@ export function candidateRoutes(deps) {
     const ageMax = integer(query.ageMax)
     const darajahMin = integer(query.darajahMin)
     const darajahMax = integer(query.darajahMax)
-    if (its === null || ageMin === null || ageMax === null || darajahMin === null || darajahMax === null
+    const gender = query.gender === undefined || query.gender === '' ? undefined : query.gender === '0' || query.gender === '1' ? Number(query.gender) : null
+    const mmStatus = query.mmStatus === undefined || query.mmStatus === '' ? undefined : ['Available', 'Not Available'].includes(query.mmStatus) ? query.mmStatus : null
+    if (its === null || ageMin === null || ageMax === null || darajahMin === null || darajahMax === null || gender === null || mmStatus === null
       || (ageMin !== undefined && (ageMin < 1 || ageMin > 120))
       || (ageMax !== undefined && (ageMax < 1 || ageMax > 120))
       || (ageMin !== undefined && ageMax !== undefined && ageMin > ageMax)
@@ -207,10 +276,10 @@ export function candidateRoutes(deps) {
     }
     const candidates = await deps.searchMatchCandidates({
       its, name: query.name?.trim() || undefined, jamaat: query.jamaat?.trim() || undefined,
-      branch: query.branch?.trim() || undefined, ageMin, ageMax, darajahMin, darajahMax,
+      branch: query.branch?.trim() || undefined, ageMin, ageMax, darajahMin, darajahMax, gender, mmStatus,
       excludeMemberIts: member.role === 'counselor' ? member.its : undefined,
     })
-    return c.json({ candidates: candidates.map(candidate => publicCandidate(candidate, member)) })
+    return c.json({ candidates: candidates.map(candidate => publicSearch(candidate, member)) })
   })
 
   const latestPair = async (fromIts, toIts) => (await deps.listMatchmaking(fromIts)).find(item =>
@@ -284,7 +353,7 @@ export function candidateRoutes(deps) {
   routes.post(`/candidates/${ITS_PARAM}/followups`, signedIn, async c => {
     const member = c.get('member')
     const its = Number(c.req.param('its'))
-    if (!await deps.findCandidate(its, scopeFor(member))) return notFound(c)
+    if (!await findAccessible(its, member)) return notFound(c)
     const followup = parseFollowup((await readBody(c)) ?? {})
     if (!followup) return fail(c, 400, 'invalid_input', 'Check the follow-up details and try again.')
     const saved = await deps.createFollowup({ ...followup, candidateIts: its, memberIts: member.its })
@@ -296,18 +365,23 @@ export function candidateRoutes(deps) {
     const its = Number(c.req.param('its'))
     const profile = parseProfile((await readBody(c)) ?? {})
     if (!profile || !Object.keys(profile).length) return invalidProfile(c)
-    const scope = scopeFor(member)
-    const current = await deps.findCandidate(its, scope)
+    const current = await findAccessible(its, member)
     if (!current) return notFound(c)
     const previousStatus = current.reviewStatus
-    if (member.role === 'mudaresat' || current.reviewStatus === REVIEW_STATUS.returned) profile.reviewStatus = REVIEW_STATUS.pending
+    if (current.reviewStatus === REVIEW_STATUS.returned) profile.reviewStatus = REVIEW_STATUS.pending
 
-    if (!await deps.updateCandidate(its, scope, profile, member.its)) return notFound(c)
+    if (!await deps.updateCandidate(its, { its }, profile, member.its)) return notFound(c)
     if (profile.reviewStatus !== undefined) await recordReview({ ...current, reviewStatus: previousStatus }, member, profile.reviewStatus)
-    return c.json({ candidate: await candidateWithWork(await deps.findCandidate(its, scope), member) })
+    return c.json({ candidate: await candidateWithWork(await deps.findCandidate(its, {}), member) })
   })
 
-  const decide = async (c, changes) => {
+  const assignableCounselor = async (member, counselorIts) => {
+    const counselor = isValidIts(counselorIts) && await deps.findMember(counselorIts)
+    const assignable = counselor?.role === 'counselor' || (member.role === 'admin' && counselorIts === member.its)
+    return assignable && counselor?.isActive ? counselor : null
+  }
+
+  const decide = async (c, changes, returnReason) => {
     const member = c.get('member')
     const its = Number(c.req.param('its'))
     const current = await deps.findCandidate(its, {})
@@ -316,22 +390,41 @@ export function candidateRoutes(deps) {
     const candidate = await deps.findCandidate(its, {})
     if (!candidate) return notFound(c)
     if (!updated) return fail(c, 409, 'not_pending', 'This candidate is not waiting for review.')
-    if (current) await recordReview({ ...current, reviewStatus: previousStatus }, member, changes.reviewStatus)
+    if (current) await recordReview({ ...current, reviewStatus: previousStatus }, member, changes.reviewStatus, returnReason)
     return c.json({ candidate: await candidateWithWork(candidate, member) })
   }
 
   routes.post(`/candidates/${ITS_PARAM}/approve`, signedIn, requireAdmin, async c => {
     const { counselorIts } = (await readBody(c)) ?? {}
     const member = c.get('member')
-    const counselor = isValidIts(counselorIts) && await deps.findMember(counselorIts)
-    const assignable = counselor?.role === 'counselor' || (member.role === 'admin' && counselorIts === member.its)
-    if (!assignable || !counselor?.isActive) {
+    if (!await assignableCounselor(member, counselorIts)) {
       return fail(c, 400, 'invalid_input', 'Choose an active counselor.')
     }
     return decide(c, { reviewStatus: REVIEW_STATUS.approved, memberIts: counselorIts })
   })
 
-  routes.post(`/candidates/${ITS_PARAM}/return`, signedIn, requireAdmin, c => decide(c, { reviewStatus: REVIEW_STATUS.returned }))
+  routes.post(`/candidates/${ITS_PARAM}/return`, signedIn, requireAdmin, async c => {
+    const { reason } = (await readBody(c)) ?? {}
+    const returnReason = typeof reason === 'string' ? reason.trim() : ''
+    if (!returnReason || returnReason.length > 500) return fail(c, 400, 'invalid_input', 'Enter a reason for returning this registration.')
+    return decide(c, { reviewStatus: REVIEW_STATUS.returned }, returnReason)
+  })
+
+  routes.post(`/candidates/${ITS_PARAM}/assign`, signedIn, requireAdmin, async c => {
+    const member = c.get('member')
+    const its = Number(c.req.param('its'))
+    const { counselorIts } = (await readBody(c)) ?? {}
+    if (!await assignableCounselor(member, counselorIts)) {
+      return fail(c, 400, 'invalid_input', 'Choose an active counselor.')
+    }
+    const current = await deps.findCandidate(its, {})
+    if (!current) return notFound(c)
+    if (current.reviewStatus !== REVIEW_STATUS.approved) return fail(c, 409, 'not_pending', 'This candidate is not approved yet.')
+    if (!await deps.updateCandidate(its, { reviewStatus: REVIEW_STATUS.approved }, { memberIts: counselorIts }, member.its)) {
+      return fail(c, 409, 'not_pending', 'This candidate is not approved yet.')
+    }
+    return c.json({ candidate: await candidateWithWork(await deps.findCandidate(its, {}), member) })
+  })
 
   routes.get('/counselors', signedIn, requireAdmin, async c => {
     const { its, name, role } = c.get('member')

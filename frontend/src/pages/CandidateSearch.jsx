@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import * as api from '../api'
 import { candidateName, matchLabels, reviewLabels } from '../data/demoData'
 
-const blankFilters = { ageMin: '', ageMax: '', its: '', name: '', jamaat: '', branch: '', darajahMin: '', darajahMax: '' }
+const blankFilters = { ageMin: '', ageMax: '', its: '', name: '', jamaat: '', branch: '', darajahMin: '', darajahMax: '', gender: '', mmStatus: '' }
 const latestPairs = candidate => {
   const latest = new Map()
   for (const item of candidate.matchmaking ?? []) {
@@ -13,7 +13,7 @@ const latestPairs = candidate => {
   return latest
 }
 
-export default function CandidateSearch({ candidates: myCandidates, onUnauthorized, onOpenCandidate }) {
+export default function CandidateSearch({ role, candidates: myCandidates, initialTarget, onTargetOpened, onUnauthorized, onOpenCandidate }) {
   const [filters, setFilters] = useState(blankFilters)
   const [results, setResults] = useState([])
   const [allCandidates, setAllCandidates] = useState([])
@@ -47,18 +47,26 @@ export default function CandidateSearch({ candidates: myCandidates, onUnauthoriz
   }, [])
 
   useEffect(() => {
+    if (!initialTarget) return
+    openShortlist(initialTarget)
+    onTargetOpened?.()
+  }, [initialTarget])
+
+  useEffect(() => {
     if (!activeTarget) return
     const closeOnEscape = event => { if (event.key === 'Escape') closeModal() }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [activeTarget])
 
+  const canSource = candidate => candidate.reviewStatus === 'approved' && candidate.gender != null
+    && (role !== 'Counselor' || candidate.memberIts != null)
   const eligibleSources = useMemo(() => myCandidates.filter(candidate =>
-    candidate.reviewStatus === 'approved' && candidate.gender != null && activeTarget?.gender != null
-      && Number(candidate.gender) !== Number(activeTarget.gender)), [myCandidates, activeTarget])
+    canSource(candidate) && activeTarget?.gender != null
+      && Number(candidate.gender) !== Number(activeTarget.gender)), [myCandidates, activeTarget, role])
   const sourceGenders = useMemo(() => new Set(myCandidates
-    .filter(candidate => candidate.reviewStatus === 'approved' && candidate.gender != null)
-    .map(candidate => Number(candidate.gender))), [myCandidates])
+    .filter(canSource)
+    .map(candidate => Number(candidate.gender))), [myCandidates, role])
   const hasOppositeSource = target => target.gender != null && sourceGenders.has(1 - Number(target.gender))
 
   const currentPairs = useMemo(() => sourceDetail ? latestPairs(sourceDetail) : new Map(), [sourceDetail])
@@ -121,13 +129,15 @@ export default function CandidateSearch({ candidates: myCandidates, onUnauthoriz
       <label className="field">Jamea branch<input maxLength="20" value={filters.branch} onChange={event => updateFilter('branch', event.target.value)} placeholder="Branch"/></label>
       <label className="field">Darajah from<input type="number" min="0" max="65535" step="1" value={filters.darajahMin} onChange={event => updateFilter('darajahMin', event.target.value)}/></label>
       <label className="field">Darajah to<input type="number" min="0" max="65535" step="1" value={filters.darajahMax} onChange={event => updateFilter('darajahMax', event.target.value)}/></label>
+      <label className="field">Type<select value={filters.gender} onChange={event => updateFilter('gender', event.target.value)}><option value="">All</option><option value="0">Talabat</option><option value="1">Talebaat</option></select></label>
+      {role !== 'Counselor' && <label className="field">Availability<select value={filters.mmStatus} onChange={event => updateFilter('mmStatus', event.target.value)}><option value="">All</option><option>Available</option><option>Not Available</option></select></label>}
       <div className="search-actions"><button className="primary" disabled={loading}>Search</button><button className="text-button" type="button" onClick={() => { setFilters(blankFilters); search(blankFilters) }}>Clear filters</button></div>
     </form>
     <section className="search-results" aria-live="polite">
       <div className="search-results-head"><h2>Results</h2>{!loading && <span>{results.length} candidates</span>}</div>
       {loading ? <p className="sub" role="status">Searching candidates…</p> : error ? <div role="alert"><p className="sub">{error}</p><button className="secondary" onClick={() => search()}>Try again</button></div>
         : results.length ? <div className="search-result-list">{results.map(candidate => <article className="search-result-card" key={candidate.its}>
-          <div className="search-result-main"><div className="search-result-title"><h3>{candidateName(candidate)}</h3><span>ITS {candidate.its}</span></div><p>{[candidate.gender == null ? null : Number(candidate.gender) === 0 ? 'Male' : 'Female', candidate.age ? `${candidate.age} years` : null, candidate.jamaat, candidate.branch, candidate.darajah != null ? `Darajah ${candidate.darajah}` : null].filter(Boolean).join(' · ') || 'Details not provided'}</p></div>
+          <div className="search-result-main"><div className="search-result-title"><h3>{candidateName(candidate)}</h3><span>ITS {candidate.its}</span></div><p>{[candidate.gender == null ? null : Number(candidate.gender) === 0 ? 'Talabat' : 'Talebaat', candidate.age ? `${candidate.age} years` : null, candidate.jamaat, candidate.branch, candidate.darajah != null ? `Darajah ${candidate.darajah}` : null].filter(Boolean).join(' · ') || 'Details not provided'}</p></div>
           <div className="search-result-meta"><span className="badge">{reviewLabels[candidate.reviewStatus] ?? 'Unknown'}</span><button className="secondary" onClick={() => onOpenCandidate(candidate)}>View profile</button><button className="secondary" disabled={!hasOppositeSource(candidate)} title={!hasOppositeSource(candidate) ? 'An approved opposite-gender candidate must be assigned to you.' : undefined} onClick={() => openShortlist(candidate)}>Shortlist</button></div>
         </article>)}</div> : <p className="empty">No candidates match these filters.</p>}
     </section>

@@ -60,36 +60,60 @@ export async function updateMember(db, its, { isActive }) {
   return result.affectedRows > 0
 }
 
+const LAST_UPDATED = `GREATEST(
+  c.date_created,
+  COALESCE((SELECT MAX(p.date_created) FROM profile_update p WHERE p.candidate_ITS = c.ITS), c.date_created),
+  COALESCE((SELECT MAX(f.date_created) FROM followup f WHERE f.candidate_ITS = c.ITS), c.date_created),
+  COALESCE((SELECT MAX(mm.date_created) FROM matchmaking mm WHERE mm.from_candidate_ITS = c.ITS OR mm.to_candidate_ITS = c.ITS), c.date_created)
+) AS lastUpdated`
+
 const SUMMARY = `c.ITS AS its, m.name_en AS nameEn, m.name_ar AS nameAr, m.age, m.gender + 0 AS gender, m.watan,
   c.branch, c.reg_status AS reviewStatus, c.mm_status AS mmStatus, c.member_ITS AS memberIts, c.registered_byITS AS registeredByIts,
-  c.date_created AS dateCreated`
+  c.date_created AS dateCreated, ${LAST_UPDATED}, COALESCE(a.name_en, a.name_ar) AS memberName,
+  EXISTS (
+    SELECT 1 FROM matchmaking mm
+    LEFT JOIN matchmaking newer ON (
+      (newer.from_candidate_ITS = mm.from_candidate_ITS AND newer.to_candidate_ITS = mm.to_candidate_ITS)
+      OR (newer.from_candidate_ITS = mm.to_candidate_ITS AND newer.to_candidate_ITS = mm.from_candidate_ITS)
+    ) AND (newer.date_created > mm.date_created OR (newer.date_created = mm.date_created AND newer.matchmaking_id > mm.matchmaking_id))
+    WHERE mm.to_candidate_ITS = c.ITS AND mm.matchmaking_status + 0 = 3 AND newer.matchmaking_id IS NULL
+  ) + 0 AS incomingMeeting`
 
 const DETAIL = `${SUMMARY}, m.height, m.marital_status AS maritalStatus, m.jamaat_id AS jamaatId, j.jamaat, j.jamiyat,
   m.address, m.phone, m.email, m.whatsapp, m.last_synced_at AS lastSyncedAt, m.date_created AS muminDateCreated, c.darajah, c.mother_name AS motherName,
-  c.qualification, c.about, c.hobbies, c.spouse_preferences AS spousePreferences, c.parents_view AS parentsView,
-  COALESCE(a.name_en, a.name_ar) AS memberName`
+  c.qualification, c.about, c.hobbies, c.spouse_preferences AS spousePreferences, c.parents_view AS parentsView`
 
-const FILTERS = { its: 'c.ITS', memberIts: 'c.member_ITS', registeredByIts: 'c.registered_byITS', reviewStatus: 'c.reg_status' }
+const FILTERS = {
+  its: 'c.ITS', memberIts: 'c.member_ITS', registeredByIts: 'c.registered_byITS', reviewStatus: 'c.reg_status',
+  gender: 'm.gender + 0', mmStatus: 'c.mm_status',
+}
 
 function filterClause(filter) {
   const entries = Object.entries(FILTERS).filter(([key]) => filter[key] !== undefined)
   return { where: entries.map(([, column]) => `${column} = ?`), params: entries.map(([key]) => filter[key]) }
 }
 
-async function selectCandidates(db, columns, { search, ...filter }) {
+async function selectCandidates(db, columns, { search, watan, ageMin, ageMax, ...filter }) {
   const { where, params } = filterClause(filter)
   if (search) {
     const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`
     where.push('(m.name_en LIKE ? OR m.name_ar LIKE ? OR c.ITS LIKE ? OR m.watan LIKE ?)')
     params.push(pattern, pattern, pattern, pattern)
   }
+  if (watan) { where.push('m.watan = ?'); params.push(watan) }
+  if (ageMin !== undefined) { where.push('m.age >= ?'); params.push(ageMin) }
+  if (ageMax !== undefined) { where.push('m.age <= ?'); params.push(ageMax) }
   const [rows] = await db.execute(
     `SELECT ${columns} FROM candidate c JOIN mumin m USING (ITS) LEFT JOIN _jamaat j USING (jamaat_id)
      LEFT JOIN mumin a ON a.ITS = c.member_ITS
      ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY c.date_created DESC, c.ITS`,
     params,
   )
-  return rows.map(row => ({ ...row, gender: row.gender === null ? null : Number(row.gender) }))
+  return rows.map(row => ({
+    ...row,
+    gender: row.gender === null ? null : Number(row.gender),
+    incomingMeeting: row.incomingMeeting == null ? undefined : Number(row.incomingMeeting) === 1,
+  }))
 }
 
 export const listCandidates = (db, filter) => selectCandidates(db, SUMMARY, filter)
@@ -159,9 +183,11 @@ export async function createMember(db, mumin, { role, passwordHash }) {
 
 export async function listFollowups(db, its) {
   const [rows] = await db.execute(
-    `SELECT id, date_created AS dateCreated, candidate_ITS AS candidateIts, changes_madebyITS AS memberIts,
-            conversation, communication, new_challenge AS newChallenge, mindset, preferred_ITS AS preferredIts
-     FROM followup WHERE candidate_ITS = ? ORDER BY date_created DESC, id DESC`,
+    `SELECT f.id, f.date_created AS dateCreated, f.candidate_ITS AS candidateIts, f.changes_madebyITS AS memberIts,
+            COALESCE(m.name_en, m.name_ar) AS memberName,
+            f.conversation, f.communication, f.new_challenge AS newChallenge, f.mindset, f.preferred_ITS AS preferredIts
+     FROM followup f LEFT JOIN mumin m ON m.ITS = f.changes_madebyITS
+     WHERE f.candidate_ITS = ? ORDER BY f.date_created DESC, f.id DESC`,
     [its],
   )
   return rows
@@ -169,12 +195,16 @@ export async function listFollowups(db, its) {
 
 export async function listMatchmaking(db, its) {
   const [rows] = await db.execute(
-    `SELECT matchmaking_id AS id, date_created AS dateCreated,
-            from_candidate_ITS AS fromCandidateIts, from_member_ITS AS fromMemberIts,
-            to_candidate_ITS AS toCandidateIts, to_member_ITS AS toMemberIts,
-            matchmaking_status + 0 AS status
-     FROM matchmaking WHERE from_candidate_ITS = ? OR to_candidate_ITS = ?
-     ORDER BY date_created DESC, matchmaking_id DESC`,
+    `SELECT mm.matchmaking_id AS id, mm.date_created AS dateCreated,
+            mm.from_candidate_ITS AS fromCandidateIts, mm.from_member_ITS AS fromMemberIts,
+            mm.to_candidate_ITS AS toCandidateIts, mm.to_member_ITS AS toMemberIts,
+            mm.matchmaking_status + 0 AS status,
+            COALESCE(fm.name_en, fm.name_ar) AS fromName, COALESCE(tm.name_en, tm.name_ar) AS toName
+     FROM matchmaking mm
+     LEFT JOIN mumin fm ON fm.ITS = mm.from_candidate_ITS
+     LEFT JOIN mumin tm ON tm.ITS = mm.to_candidate_ITS
+     WHERE mm.from_candidate_ITS = ? OR mm.to_candidate_ITS = ?
+     ORDER BY mm.date_created DESC, mm.matchmaking_id DESC`,
     [its, its],
   )
   return rows.map(row => ({ ...row, status: Number(row.status) }))
@@ -245,10 +275,14 @@ export async function createMatchmaking(db, record) {
   }
 }
 
-export async function listMatchCandidates(db) {
+export async function listMatchCandidates(db, { memberIts } = {}) {
+  const where = ['c.member_ITS IS NOT NULL']
+  const params = []
+  if (memberIts !== undefined) { where.push('c.member_ITS = ?'); params.push(memberIts) }
   const [rows] = await db.execute(
     `SELECT c.ITS AS its, m.name_en AS nameEn, m.name_ar AS nameAr, m.gender + 0 AS gender
-     FROM candidate c JOIN mumin m USING (ITS) ORDER BY m.name_en, c.ITS`,
+     FROM candidate c JOIN mumin m USING (ITS) WHERE ${where.join(' AND ')} ORDER BY m.name_en, c.ITS`,
+    params,
   )
   return rows.map(row => ({ ...row, gender: row.gender === null ? null : Number(row.gender) }))
 }
@@ -270,13 +304,19 @@ export async function searchMatchCandidates(db, filter) {
   if (filter.ageMax !== undefined) { where.push('m.age <= ?'); params.push(filter.ageMax) }
   if (filter.darajahMin !== undefined) { where.push('c.darajah >= ?'); params.push(filter.darajahMin) }
   if (filter.darajahMax !== undefined) { where.push('c.darajah <= ?'); params.push(filter.darajahMax) }
+  if (filter.gender !== undefined) { where.push('m.gender = ?'); params.push(filter.gender) }
+  if (filter.mmStatus) { where.push('c.mm_status = ?'); params.push(filter.mmStatus) }
   const [rows] = await db.execute(
     `SELECT ${SUMMARY}, c.darajah AS darajah, j.jamaat AS jamaat FROM candidate c JOIN mumin m USING (ITS)
-     LEFT JOIN _jamaat j USING (jamaat_id)
+     LEFT JOIN _jamaat j USING (jamaat_id) LEFT JOIN mumin a ON a.ITS = c.member_ITS
      WHERE ${where.join(' AND ')} ORDER BY m.name_en, m.name_ar, c.ITS LIMIT 200`,
     params,
   )
-  return rows.map(row => ({ ...row, gender: row.gender === null ? null : Number(row.gender) }))
+  return rows.map(row => ({
+    ...row,
+    gender: row.gender === null ? null : Number(row.gender),
+    incomingMeeting: row.incomingMeeting == null ? undefined : Number(row.incomingMeeting) === 1,
+  }))
 }
 
 export async function listProfileUpdates(db, its) {
