@@ -53,7 +53,12 @@ test('ITS lookup returns mumin details for a new candidate', async () => {
   const call = setup([{ its: 40000002 }])
   const found = await call(30000001, 'GET', '/its/40000001')
   assert.equal(found.status, 200)
-  assert.deepEqual(await found.json(), { mumin: { its: 40000001, nameEn: 'New Person' } })
+  assert.deepEqual(await found.json(), {
+    mumin: {
+      its: 40000001, nameEn: 'New Person', nameAr: null, age: null, gender: null, height: null,
+      maritalStatus: null, jamaat: null, watan: null,
+    },
+  })
 
   assert.equal((await call(30000001, 'GET', '/its/40000002')).status, 409)
   assert.equal((await call(30000001, 'GET', '/its/40000009')).status, 404)
@@ -84,7 +89,7 @@ test('registration rejects invalid or forbidden fields', async () => {
 
 const approved = { its: 40000001, registeredByIts: 30000001, memberIts: 30000002, reviewStatus: 2, mmStatus: 'Available' }
 
-test('profile edits keep the review status unless mudaresat edits', async () => {
+test('profile edits keep the review status unless the candidate was returned', async () => {
   const call = setup([approved])
   const byCounselor = await call(30000002, 'PATCH', '/candidates/40000001', { hobbies: 'Chess', about: 'Good' })
   assert.equal(byCounselor.status, 200)
@@ -95,7 +100,7 @@ test('profile edits keep the review status unless mudaresat edits', async () => 
   const byMudaresat = await call(30000001, 'PATCH', '/candidates/40000001', { hobbies: null })
   const edited = (await byMudaresat.json()).candidate
   assert.equal(edited.hobbies, null)
-  assert.equal(edited.reviewStatus, 'pending')
+  assert.equal(edited.reviewStatus, 'approved')
 })
 
 test('editing a returned candidate resubmits it', async () => {
@@ -142,7 +147,7 @@ test('an admin can assign a candidate to themselves only', async () => {
 
 test('an admin returns a pending candidate for correction', async () => {
   const call = setup([pending])
-  const response = await call(30000003, 'POST', '/candidates/40000001/return')
+  const response = await call(30000003, 'POST', '/candidates/40000001/return', { reason: 'Please add hobbies' })
   assert.equal(response.status, 200)
   assert.equal((await response.json()).candidate.reviewStatus, 'returned')
 })
@@ -152,10 +157,10 @@ test('review actions are limited to admins and pending candidates', async () => 
   const approve = (member, its, counselorIts = 30000002) => call(member, 'POST', `/candidates/${its}/approve`, { counselorIts })
 
   assert.equal((await approve(30000002, 40000001)).status, 403)
-  assert.equal((await call(30000001, 'POST', '/candidates/40000001/return')).status, 403)
+  assert.equal((await call(30000001, 'POST', '/candidates/40000001/return', { reason: 'No' })).status, 403)
   assert.equal((await approve(30000003, 40000001, 30000001)).status, 400)
   assert.equal((await approve(30000003, 40000001, 39999999)).status, 400)
   assert.equal((await approve(30000003, 40000002)).status, 409)
-  assert.equal((await call(30000003, 'POST', '/candidates/40000002/return')).status, 409)
+  assert.equal((await call(30000003, 'POST', '/candidates/40000002/return', { reason: 'Fix details' })).status, 409)
   assert.equal((await approve(30000003, 40000009)).status, 404)
 })

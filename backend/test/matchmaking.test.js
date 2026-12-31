@@ -30,7 +30,9 @@ function setup() {
       records.push(saved)
       return saved
     },
-    listMatchCandidates: async () => candidates.map(({ its, nameEn, gender }) => ({ its, nameEn, nameAr: null, gender })),
+    listMatchCandidates: async ({ memberIts } = {}) => candidates
+      .filter(candidate => candidate.memberIts && (memberIts === undefined || candidate.memberIts === memberIts))
+      .map(({ its, nameEn, gender }) => ({ its, nameEn, nameAr: null, gender })),
   })
   return async (member, method, path, body) => {
     const cookie = await generateSignedCookie('session', `${member}:${Date.now() + 60_000}`, 'test-secret')
@@ -44,18 +46,18 @@ function setup() {
 
 test('each matchmaking save adds a history entry on both candidates', async () => {
   const call = setup()
-  const created = await call(30000002, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 1 })
+  const created = await call(30000002, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 2 })
   assert.equal(created.status, 201)
   assert.deepEqual((await created.json()).matchmaking, {
     id: 1, dateCreated: '2026-12-29T10:00:00.000Z', fromCandidateIts: 40000001, fromMemberIts: 30000002,
-    toCandidateIts: 40000002, toMemberIts: 30000004, status: 1,
+    toCandidateIts: 40000002, toMemberIts: 30000004, status: 2,
   })
 
   assert.equal((await call(30000002, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 3 })).status, 201)
   const fromHistory = (await (await call(30000002, 'GET', '/candidates/40000001')).json()).candidate.matchmaking
   const toHistory = (await (await call(30000004, 'GET', '/candidates/40000002')).json()).candidate.matchmaking
-  assert.deepEqual(fromHistory.map(item => item.status), [3, 1])
-  assert.deepEqual(toHistory.map(item => item.status), [3, 1])
+  assert.deepEqual(fromHistory.map(item => item.status), [3, 2])
+  assert.deepEqual(toHistory.map(item => item.status), [3, 2])
 })
 
 test('matchmaking is limited to counselors, admins, and accessible candidates', async () => {
@@ -64,9 +66,9 @@ test('matchmaking is limited to counselors, admins, and accessible candidates', 
   assert.equal((await call(30000001, 'GET', '/match-candidates')).status, 403)
   assert.equal((await (await call(30000001, 'GET', '/candidates/40000001')).json()).candidate.matchmaking, undefined)
   assert.equal((await (await call(30000001, 'GET', '/candidates/40000001')).json()).candidate.mmStatus, undefined)
-  assert.equal((await call(30000004, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 1 })).status, 404)
-  assert.equal((await call(30000003, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 1 })).status, 201)
-  assert.deepEqual((await (await call(30000002, 'GET', '/match-candidates')).json()).candidates.map(item => item.its), [40000001, 40000002])
+  assert.equal((await call(30000004, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 2 })).status, 404)
+  assert.equal((await call(30000003, 'POST', '/candidates/40000001/matchmaking', { toIts: 40000002, status: 2 })).status, 201)
+  assert.deepEqual((await (await call(30000002, 'GET', '/match-candidates')).json()).candidates.map(item => item.its), [40000001])
 })
 
 test('matchmaking fields are validated', async () => {

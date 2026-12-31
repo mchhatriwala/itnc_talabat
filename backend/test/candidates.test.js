@@ -64,6 +64,7 @@ test('a candidate is visible only within the member\'s access', async () => {
   assert.deepEqual((await response.json()).candidate, {
     its: 40000001, nameEn: 'Amina', registeredByIts: 30000001, memberIts: 30000002,
     reviewStatus: 'approved', mmStatus: 'Available', followups: [], matchmaking: [],
+    contactVisible: true, returnReason: null,
     activity: [{ id: 'registered-40000001', type: 'registered', dateCreated: null, memberIts: 30000001 }],
   })
 
@@ -91,7 +92,7 @@ test('counselors can preview only candidates assigned to another counselor', asy
 
 test('mudaresat cannot see internal candidate fields', async () => {
   const expected = { its: 40000001, nameEn: 'Amina', registeredByIts: 30000001, reviewStatus: 'approved' }
-  assert.deepEqual((await (await get(30000001, '/40000001')).json()).candidate, { ...expected, followups: [] })
+  assert.deepEqual((await (await get(30000001, '/40000001')).json()).candidate, { ...expected, followups: [], contactVisible: true, returnReason: null })
   assert.deepEqual((await (await get(30000001, '')).json()).candidates, [expected])
 })
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addFollowup, addMatchmaking, approveCandidate, createCandidate, createMember, currentMember, getReport, listCandidates, listMatchCandidates, listMembers, login, logout, lookupMember, updateCandidate, updateMember } from '../src/api.js'
+import { addFollowup, addMatchmaking, approveCandidate, assignCandidate, createCandidate, createMember, currentMember, getReport, listCandidates, listMatchCandidates, listMembers, login, logout, lookupMember, returnCandidate, updateCandidate, updateMember } from '../src/api.js'
 
 const member = { its: 30471001, name: 'Sana Ali', role: 'super_admin' }
 const error = (status, message) => Response.json({ error: { code: 'x', message } }, { status })
@@ -58,12 +58,16 @@ test('candidate requests use the candidate API', async t => {
   await createCandidate(40000001, { branch: 'North' })
   await updateCandidate(40000001, { about: 'Hi' })
   await approveCandidate(40000001, 30000002)
+  await returnCandidate(40000001, 'Add hobbies')
+  await assignCandidate(40000001, 30000005)
 
   assert.deepEqual(calls, [
     ['GET', '/api/candidates', undefined],
     ['POST', '/api/candidates', { its: 40000001, branch: 'North' }],
     ['PATCH', '/api/candidates/40000001', { about: 'Hi' }],
     ['POST', '/api/candidates/40000001/approve', { counselorIts: 30000002 }],
+    ['POST', '/api/candidates/40000001/return', { reason: 'Add hobbies' }],
+    ['POST', '/api/candidates/40000001/assign', { counselorIts: 30000005 }],
   ])
 })
 

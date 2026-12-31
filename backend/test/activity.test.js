@@ -85,10 +85,11 @@ test('review changes are recorded in activity', async () => {
   const response = await app.request('/api/candidates/40000001/return', {
     method: 'POST',
     headers: { Cookie: cookie.split(';')[0], 'Content-Type': 'application/json' },
-    body: '{}',
+    body: JSON.stringify({ reason: 'Add qualification' }),
   })
   assert.equal(response.status, 200)
   assert.deepEqual((await response.json()).candidate.activity[0].changes, {
     reviewStatus: { old: 'pending', new: 'returned' },
+    returnReason: { old: null, new: 'Add qualification' },
   })
 })

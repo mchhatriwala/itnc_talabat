@@ -57,7 +57,9 @@ test('each follow-up save adds a new history entry', async () => {
 
 test('follow-ups are limited to candidates the member can access', async () => {
   const call = setup()
-  assert.equal((await call(30000004, 'GET', '/candidates/40000001')).status, 404)
+  const preview = await call(30000004, 'GET', '/candidates/40000001')
+  assert.equal(preview.status, 200)
+  assert.equal((await preview.json()).candidate.followups, undefined)
   assert.equal((await call(30000004, 'POST', '/candidates/40000001/followups', entry)).status, 404)
   assert.equal((await call(30000004, 'POST', '/candidates/40000001/followups', {})).status, 404)
   assert.equal((await call(30000001, 'POST', '/candidates/40000002/followups', entry)).status, 201)

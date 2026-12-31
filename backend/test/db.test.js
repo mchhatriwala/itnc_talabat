@@ -44,11 +44,13 @@ test('candidates are read from MySQL within a scope', { skip: !url }, async t =>
   assert.deepEqual(await ids({ registeredByIts: 99999911, search: '%' }), [])
 
   const [summary] = await listCandidates(db, { registeredByIts: 99999911 })
-  assert.deepEqual({ ...summary, dateCreated: undefined }, {
+  assert.deepEqual({ ...summary, dateCreated: undefined, lastUpdated: undefined }, {
     its: 99999913, nameEn: 'Zed Candidate', nameAr: null, age: 24, gender: 1, watan: 'Testville',
-    branch: 'North', reviewStatus: 2, mmStatus: 'Available', memberIts: 99999912, registeredByIts: 99999911, dateCreated: undefined,
+    branch: 'North', reviewStatus: 2, mmStatus: 'Available', memberIts: 99999912, registeredByIts: 99999911,
+    dateCreated: undefined, lastUpdated: undefined, memberName: 'Counselor', incomingMeeting: false,
   })
   assert.ok(summary.dateCreated instanceof Date)
+  assert.ok(summary.lastUpdated instanceof Date)
 
   const detail = await findCandidate(db, 99999913, { memberIts: 99999912 })
   assert.equal(detail.jamaat, 'Test Jamaat')
@@ -175,14 +177,17 @@ test('matchmaking records are stored in MySQL as history', { skip: !url }, async
   assert.equal((await findCandidate(db, 99999962, {})).mmStatus, 'Available')
   assert.equal((await findCandidate(db, 99999963, {})).mmStatus, 'Available')
   await createMatchmaking(db, {
-    fromCandidateIts: 99999962, fromMemberIts: 99999961, toCandidateIts: 99999963, toMemberIts: 99999961, status: 4,
+    fromCandidateIts: 99999962, fromMemberIts: 99999961, toCandidateIts: 99999963, toMemberIts: 99999961, status: 3,
+  })
+  await createMatchmaking(db, {
+    fromCandidateIts: 99999963, fromMemberIts: 99999961, toCandidateIts: 99999962, toMemberIts: 99999961, status: 4,
   })
 
   const history = await listMatchmaking(db, 99999963)
   const partners = (await listMatchCandidates(db)).filter(candidate => candidate.its > 99999960)
   assert.equal(first.status, 2)
   assert.equal(first.fromMemberIts, 99999961)
-  assert.deepEqual(history.map(item => item.status), [4, 2])
+  assert.deepEqual(history.map(item => item.status), [4, 3, 2])
   assert.equal((await findCandidate(db, 99999962, {})).mmStatus, 'Not Available')
   assert.equal((await findCandidate(db, 99999963, {})).mmStatus, 'Not Available')
   assert.deepEqual(partners.map(item => item.its), [99999962, 99999963])
@@ -232,13 +237,13 @@ test('reports count candidates and member activity in MySQL', { skip: !url }, as
     (99999982, 99999981, 99999981, 2), (99999983, 99999981, 99999981, 0)`)
   await db.execute(`INSERT INTO followup (candidate_ITS, changes_madebyITS, conversation) VALUES (99999982, 99999981, 'Called')`)
   await createMatchmaking(db, {
-    fromCandidateIts: 99999982, fromMemberIts: 99999981, toCandidateIts: 99999983, toMemberIts: 99999981, status: 1,
+    fromCandidateIts: 99999982, fromMemberIts: 99999981, toCandidateIts: 99999983, toMemberIts: 99999981, status: 2,
   })
 
   const report = await readReport(db, { memberIts: 99999981, watan: 'Surat' })
   assert.deepEqual(report.totals, { candidates: 2, talabat: 1, talebaat: 1, unspecified: 0 })
   assert.deepEqual(report.review, { pending: 1, returned: 0, approved: 1 })
-  assert.deepEqual(report.matchmaking, [{ status: 'Available', candidates: 2 }])
+  assert.deepEqual(report.matchmaking, [{ status: 'Shortlisted', candidates: 2 }])
   assert.deepEqual(report.handled, [{ its: 99999981, name: 'Counselor', candidates: 2 }])
   const activity = report.activity.find(item => item.its === 99999981)
   assert.equal(activity.registrations, 2)
