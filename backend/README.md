@@ -78,6 +78,8 @@ All candidate routes require a session.
 
 `GET /api/candidates/:its` returns `{ "candidate": { ... } }` with the full `mumin` and `candidate` details, or `404` when the candidate is missing or inaccessible. Counselor and admin detail responses include `activity`, newest first: a `registered` entry, then `updated` entries from profile and review changes. Mudaresat detail responses omit `activity`.
 
+A counselor can also open a candidate assigned to another counselor. That response has `contactVisible: false` and omits contact details, address, assignment, availability, follow-ups, matchmaking, and activity. Unassigned candidates return `404` for counselors.
+
 `reviewStatus` is returned by name and stored in `candidate.reg_status` as its index in `REVIEW_STATUSES` (`src/reviewStatus.js`). `mmStatus` is `Available` when the candidate's latest matchmaking status is missing, `1`, or `2`, and `Not Available` when it is `3`, `4`, or `5`. `gender` is `0` for male, `1` for female, or `null`.
 
 `GET /api/its/:its` returns `{ "mumin": { ... } }` from the ITS API for a candidate who is not yet registered.
@@ -88,7 +90,7 @@ All candidate routes require a session.
 
 `GET /api/match-candidates` returns `{ "candidates": [{ "its", "nameEn", "nameAr", "gender" }] }` for counselors and admins, so a pair can be chosen outside the signed-in member's own candidate list.
 
-`GET /api/match-search` supports combined optional filters: `ageMin`, `ageMax`, exact `its`, partial `name`, partial `jamaat`, partial `branch`, `darajahMin`, and `darajahMax`. Candidates assigned to the signed-in member are excluded. All supplied filters are combined.
+`GET /api/match-search` supports combined optional filters: `ageMin`, `ageMax`, exact `its`, partial `name`, partial `jamaat`, partial `branch`, `darajahMin`, and `darajahMax`. Candidates with no assigned counselor are excluded, and so are candidates assigned to the signed-in counselor. All supplied filters are combined.
 
 `POST /api/candidates/:its/matchmaking` takes `{ "toIts", "status" }` and returns `201`. Status `2` shortlists an opposite-gender candidate, with a maximum of three current shortlists per source candidate. The shortlist owner sends status `3` directly; the counselor assigned to the target accepts through `POST /api/candidates/:requesterIts/matchmaking/:recipientIts/accept-meeting`, which records status `4`. After status `4`, either counselor can record status `5` (Nisbat Done) directly. Status `6` and statuses `7` and `8` are not valid statuses. Saving a record refreshes `mmStatus` for both candidates. Records are append-only. Mudaresat cannot list match candidates, add matchmaking records, or see matchmaking history.
 
@@ -96,13 +98,13 @@ For an existing database, apply the matchmaking workflow update with `npm run mi
 
 `PATCH /api/candidates/:its` updates profile fields. An edit by `mudaresat`, or any edit of a `returned` candidate, sets it back to `pending`.
 
-`POST /api/candidates/:its/approve` takes `{ "counselorIts": 30471001 }` and assigns an active counselor.
+`POST /api/candidates/:its/approve` takes `{ "counselorIts": 30471001 }` and assigns an active counselor. An `admin` can also assign the candidate to themselves.
 
 `POST /api/candidates/:its/return` sends the candidate back for correction.
 
 Both review routes are for admins and only apply to `pending` candidates.
 
-`GET /api/counselors` returns `{ "counselors": [{ "its", "name" }] }` for admins.
+`GET /api/counselors` returns `{ "counselors": [{ "its", "name" }] }` for admins. For an `admin`, the list starts with that admin.
 
 Profile fields: `branch`, `darajah`, `motherName`, `qualification`, `about`, `hobbies`, `spousePreferences`, and `parentsView`. `null` or an empty string clears a field.
 
@@ -112,7 +114,7 @@ The `profile_update` trigger records the editor from the `@updated_byITS` sessio
 
 All member routes require a session. Mudaresat cannot use them.
 
-`GET /api/members?q=` returns `{ "members": [{ "its", "name", "role", "isActive", "phone", "email" }] }` for counselors, admins, and super admins. `q` searches name and ITS ID. Passwords are never returned.
+`GET /api/members?q=` returns `{ "members": [{ "its", "name", "role", "isActive", "phone", "email" }] }` for counselors, admins, and super admins. Counselors see other counselors, admins see mudaresat, counselors, and admins, and super admins see everyone. `q` searches name and ITS ID. Passwords are never returned.
 
 `GET /api/members/lookup/:its` returns `{ "mumin": { ... } }` from the ITS API for admins, or `409` if that ITS ID is already a member.
 
@@ -122,6 +124,6 @@ All member routes require a session. Mudaresat cannot use them.
 
 ## Report contract
 
-`GET /api/reports` is for super admins. Optional filters: `from`, `to` (`YYYY-MM-DD`), `gender` (`0` Talabat, `1` Talebaat), `reviewStatus`, `matchStatus` (`1`–`5` or `None`), `watan`, and `memberIts`.
+`GET /api/reports` is for admins and super admins. Optional filters: `from`, `to` (`YYYY-MM-DD`), `gender` (`0` Talabat, `1` Talebaat), `reviewStatus`, `matchStatus` (`1`–`5` or `None`), `watan`, and `memberIts`.
 
 The response is `{ "report": { "from", "to", "totals", "review", "matchmaking", "handled", "activity" } }`. Candidate totals use the date range on registration date. Current matchmaking status is the latest pair record for that candidate, or `None`. Activity counts registrations, follow-ups, matchmaking records, and profile updates in the same date range. Reports do not include candidate names or contact details. Export is not included.

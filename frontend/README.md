@@ -1,6 +1,6 @@
 # ITNC Talabat–Talebaat frontend
 
-A lightweight React + Vite UI for the internal ITNC member workflow. Login, ITS lookup, candidate registration, profile editing, review, follow-up history, matchmaking history, activity history, member directory/management, and Super Admin reports use the backend API. Photos are still local demo state.
+A lightweight React + Vite UI for the internal ITNC member workflow. Login, ITS lookup, candidate registration, profile editing, review, follow-up history, matchmaking history, activity history, member directory/management, and Admin reports use the backend API. Photos are still local demo state.
 
 ## Run locally
 

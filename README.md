@@ -45,10 +45,11 @@ When useful, Mudaresat may see a read-only registration review label for their o
 | Add follow-ups and view follow-up history | Own registered candidates | Assigned candidates | Yes | Yes |
 | Update matchmaking status | No | Assigned candidates | Yes | Yes |
 | General candidate search | No | Permitted candidates only | All candidates | All candidates |
-| Member directory | No | Yes | Yes | Yes |
+| Assign candidates | No | No | To counselors or themselves | To counselors |
+| Member directory | No | Other counselors | Mudaresat, counselors, admins | Everyone |
 | Add or deactivate regular members | No | No | Yes | Yes |
 | Add or deactivate Admins | No | No | No | Yes |
-| Overall and custom reports | No | No | No | Yes |
+| Overall and custom reports | No | No | Yes | Yes |
 
 The backend must enforce these permissions for every protected API request. Hiding a menu item or button in the frontend is not sufficient security.
 
@@ -61,7 +62,7 @@ The backend must enforce these permissions for every protected API request. Hidi
 3. The member checks the fetched details and completes the registration form.
 4. The registration is submitted for Admin review.
 5. Admin reviews the request and approves it or returns it for correction.
-6. After approval, Admin assigns the candidate to a Counselor.
+6. After approval, Admin assigns the candidate to a Counselor or to themselves.
 7. The candidate appears in the assigned Counselor's candidate list.
 
 Mudaresat members can register candidates, manage only the candidate profiles they personally registered, and add follow-ups for those candidates. Admin handles approval and assignment. Mudaresat members do not take part in counselor matchmaking after assignment.
@@ -77,8 +78,8 @@ Mudaresat members can register candidates, manage only the candidate profiles th
 
 ### Administration and reports
 
-- Admin can view all candidates, review registrations, assign candidates, edit candidate records, perform counselor candidate-work actions, and manage regular members.
-- Super Admin can perform all Admin actions, manage Admin accounts, and access overall and customised reports.
+- Admin can view all candidates, review registrations, assign candidates, edit candidate records, perform counselor candidate-work actions, manage regular members, and access overall and customised reports.
+- Super Admin can perform all Admin actions except assigning candidates to themselves, and can manage Admin accounts.
 
 ## Data and integrations
 
@@ -113,8 +114,8 @@ The frontend will use one login page for all internal ITNC users. After login, t
 
 - **Mudaresat:** Dashboard, Register Candidate, and My Registered Candidates. The candidate list is restricted to records registered by the signed-in Mudaresat member.
 - **Counselors:** Dashboard, Register Candidate, My Assigned Candidates, Search Candidates, Member Directory, and assigned-candidate work pages.
-- **Admin:** Dashboard, candidate registration and review, All Candidates, candidate search, assignment, Member Directory, and Member Management.
-- **Super Admin:** All Admin sections plus Reports and Admin account management.
+- **Admin:** Dashboard, candidate registration and review, My Assigned Candidates, All Candidates, candidate search, assignment, Member Directory, Member Management, and Reports.
+- **Super Admin:** All Admin sections except My Assigned Candidates, plus Admin account management.
 
 All roles can log out. Mudaresat members see only the Log Out action in their account menu; they do not receive a separate profile page or other account-management options inside the module. Password recovery, if supported, is available from the shared login screen.
 

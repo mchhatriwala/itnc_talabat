@@ -1,52 +1,52 @@
-# TBD
+Still to build
 
-Remaining work after the current local implementation. Photos were left as demo state.
+1. Matchmaking workflow
 
-Items marked **needs ITNC** cannot be finished until the decision is confirmed.
+No way to unshortlist, decline a meeting, or close a match that did not work. A full shortlist stays stuck, and an unanswered request keeps both people Not Available.
+A candidate with a meeting or Nisbat in progress can still be shortlisted and sent more requests. Availability uses only the newest record across all pairs.
+The API still accepts matches for pending, returned, or unassigned candidates.
+Incoming meeting requests appear only on the candidate profile.
+“Mark Nisbat done” is one click and cannot be undone.
+Ending a match and allowing more than one active meeting still need an ITNC decision.
 
-## Backend
+2. Admin access and assignment
 
-### Ready to build
+There is still no All candidates page. Search only returns assigned candidates, so a returned, unassigned registration can drop out of view except as one of the four newest dashboard rows. Super Admin has no full candidate list at all.
+A counselor cannot be changed after approval. Deactivating a counselor leaves their candidates assigned to them.
+Returning a registration stores no reason, so the registering member never sees why.
+A counselor cannot open a candidate they registered until someone is assigned, so they cannot correct a return.
+Any Mudaresat edit of an approved candidate sends it back to pending and keeps the counselor.
 
-- Expand `GET /api/candidates` filters beyond `q` and review `status`. Support candidate type, age range, watan, assigned counselor, and current matchmaking status.
-- Include current matchmaking status and last updated date on the candidate list payload. The list query currently returns summary fields only.
-- Record a return-for-correction reason. `POST /api/candidates/:its/return` currently accepts an empty body and stores no reason.
-- Return the existing candidate on ITS lookup when that ITS ID is already registered. The API currently returns `409 already_registered` with no candidate reference.
-- Deploy the Worker. Runtime secrets are documented, but the API has not been deployed.
+3. API data exposure
 
-### Needs ITNC
+/api/match-search still returns the assigned counselor ITS ID and availability that the read-only profile hides.
+/api/match-candidates still lists every candidate’s name and ITS ID to any counselor, including unassigned ones.
+/api/its/:its still returns full contact details and address for any unregistered person.
 
-- **Photos.** Store and serve `{ITSId}.png`, `{ITSId}_main.png`, and `{ITSId}_full.png`. Fetch the ITS photo. No photo routes or storage exist.
-- **Matchmaking notes.** Status values `1`–`5` are stored. Add an optional note only if the process requires it.
-- **Report export.** Add export only for the approved formats and permitted fields.
-- **Notifications.** Notify the registering member on approve or return, and notify a counselor on assignment.
-- **Password recovery and change.** Add forgot-password and change-password APIs only if ITNC wants application-managed recovery. Login currently uses ITS ID and password only.
+4. Search, lists, and dashboards
 
-## Frontend
+Search is a matching tool (age, ITS, name, jamaat, branch, darajah). It still lacks Talabat/Talebaat and availability filters, and shortlisting from a read-only profile.
+Candidate lists still have only name/ITS/watan search, plus a review-state filter for admins. There is no result count, Clear Filters, last-updated date, or assigned counselor on the admin list.
+Dashboards still lack Needs My Attention, Recently Updated, Assigned to Counselors, Recent Activity, and the Super Admin matchmaking overview.
+An already-registered ITS lookup only shows an error. Registration success does not show the ITS ID or a confirmation screen. Profile save does not show the updated date.
+Matchmaking and follow-up history still show bare ITS IDs in several places.
+Accessibility and mobile polish is still open: field-level errors, readable small-screen tables, zoom-safe actions.
 
-### Ready to build
+5. Tests and docs
 
-- Add **Search Candidates** to Admin and Super Admin navigation. Counselors already have it. The search page currently reuses the candidate list.
-- Build a separate search flow: name or ITS ID first, then More Filters for type, age, place, status, and counselor.
-- Add list filters for Talabat/Talebaat, age, place, counselor, and current matchmaking status. Keep Mudaresat search limited to their own registrations.
-- Add result count and Clear Filters on candidate lists and search.
-- Show candidate type, current matchmaking status, and last updated date on counselor and admin lists where permitted.
-- Fill dashboard gaps:
-  - Counselor: Needs My Attention, Recently Updated, Search Candidates.
-  - Admin: Assigned to Counselors, Recent Activity.
-  - Super Admin: matchmaking overview and a link to Reports.
-- Show a return reason to the registering member after Admin returns a registration.
-- Guide the user to the existing record when ITS lookup finds an already registered candidate.
-- Show registration confirmation with the candidate ITS ID and a path back to the dashboard.
-- Show the updated date after a profile save.
-- Complete accessibility and mobile polish: keyboard use, field-level errors, readable small-screen tables or cards, and zoom-safe actions.
-- Deploy the frontend to Cloudflare Pages and route `/api/*` to the backend Worker.
+The 7 failing backend tests still expect the older access and matchmaking rules:
+a candidate is visible only within the member's access
+mudaresat cannot see internal candidate fields
+matchmaking records are stored in MySQL as history
+reports count candidates and member activity in MySQL
+follow-ups are limited to candidates the member can access
+each matchmaking save adds a history entry on both candidates
+matchmaking is limited to counselors, admins, and accessible candidates
+npm run migrate-matchmaking-workflow points at scripts/migrate-matchmaking-workflow.js, which is not in the repo.
+Status 4 is labeled “Meeting Request Accepted” in the app and “Accepted Meeting Request” in ajdb.sql.
+tbd.md, README.md, FrontendFlow.md, and the two app READMEs still describe older search, reports, and role behavior.
 
-### Needs ITNC
+6. Before deployment
 
-- **Photos.** Replace local demo previews with stored ITS, main, and full photos.
-- **Matchmaking list filters and dashboards.** Candidate detail and reports already use statuses `1`–`5`. Add the same list to filters and dashboards when those screens are built.
-- **Report export.** Add export on the Reports page only after formats and allowed fields are approved.
-- **Notifications.** Show in-app or other approved notices after approval, return, or assignment.
-- **My Profile, Change Password, Forgot Password.** Add these only if ITNC wants them. Mudaresat should still see Log Out only.
-- **Reject registration** and **Save as Draft**. Add these only if the ITNC process defines them.
+Login has no attempt limit. Member passwords only need to be 1–128 characters. There is no password reset.
+The Worker and Cloudflare Pages frontend are not deployed, and /api/* is not routed to the Worker.
