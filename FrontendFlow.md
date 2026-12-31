@@ -1,8 +1,8 @@
 # ITNC Talabat–Talebaat Module
 ## Frontend Flow & UI Specification
 
-**Document type:** Frontend planning document  
-**Status:** Draft for review  
+**Document type:** Frontend flow document  
+**Status:** Matches the current app  
 **Scope:** Frontend screens, navigation, role-based access, and user journeys. This document does not include application code or database implementation.
 
 ---
@@ -30,7 +30,7 @@ The same login page will be used by all internal ITNC users: Super Admins, Admin
 |---|---|---|
 | Frontend | React with Vite | A good fit for a fast, dashboard-style application with reusable screens and components. |
 | Language | JavaScript | Keeps the project familiar and avoids adding TypeScript complexity at this stage. |
-| Page navigation | React Router | Handles login, dashboard, candidate pages, members, and reports. |
+| Page navigation | In-app page state | Handles login, dashboard, candidate pages, members, and reports. |
 | Styling | CSS variables and reusable CSS classes | Keeps the design consistent without relying on a large UI framework. |
 | Icons | A small, consistent icon set | Icons support scanning, but every important action will also have a text label. |
 | API communication | Fetch requests to the backend API | Keeps frontend and backend responsibilities separate. |
@@ -81,14 +81,14 @@ There are four application roles: **Super Admin, Admin, Counselors, and Mudaresa
 | Register a candidate using ITS ID | Yes | Yes | Yes | Yes |
 | Submit own registration for approval | Yes | Yes | Yes | Yes |
 | View candidates registered by them | Yes | Not as a separate permission | Yes | Yes |
-| View candidates assigned to them | No | Yes | Yes | Yes |
+| View candidates assigned to them | No | Yes | Yes | Super Admin has no assigned list |
 | View all candidates | No | No | Yes | Yes |
-| Edit profiles of candidates registered by them | Yes | No, unless assigned | Yes | Yes |
+| Edit profiles of candidates registered by them | Yes | Own unassigned registrations, or when assigned | Yes | Yes |
 | Edit profiles of assigned candidates | No | Yes | Yes | Yes |
 | Edit any candidate profile | No | No | Yes | Yes |
 | Add follow-ups and view follow-up history | Own registered candidates | For assigned candidates | Yes | Yes |
 | Update matchmaking status | No | For assigned candidates | Yes | Yes |
-| Search candidates | No separate search; own registered list only | Within permitted access | All candidates | All candidates |
+| Search candidates | No separate search; own registered list only | Assigned candidates other than their own | Assigned candidates | Assigned candidates |
 | Assign candidates | No | No | To counselors or themselves | To counselors |
 | View member directory | No | Other counselors | Mudaresat, counselors, admins | Everyone |
 | Add or deactivate regular members | No | No | Yes | Yes |
@@ -107,9 +107,9 @@ Mudaresat members can add follow-ups for candidates they registered and view tha
 
 A Mudaresat member may see a basic registration review label, such as **Pending Review**, **Returned for Correction**, or **Approved**, for their own registered candidate so they know what happened to the request. This is read-only and does not grant access to matchmaking status updates or internal counselor work.
 
-**Counselors** retain the candidate-work permissions described in the project brief. Their candidate access is limited to the candidates assigned to them, unless a different access rule is approved later.
+**Counselors** work on candidates assigned to them, and can correct unassigned registrations they submitted. Match search shows assigned candidates other than their own. Opening one of those records is a preview without contact details, assignment, availability, follow-ups, matchmaking, or activity.
 
-**Admin** has access to all candidates and normal candidate-work functions, can approve registrations, assign candidates to counselors or themselves, manage regular members, and access overall and custom reports. **Super Admin** has all Admin permissions except assigning candidates to themselves, and can also manage Admin accounts.
+**Admin** has access to all candidates and normal candidate-work functions, can approve registrations, assign or reassign candidates to counselors or themselves, manage regular members, and generate reports. **Super Admin** has all Admin permissions except assigning candidates to themselves, has no My Assigned Candidates list, and can also manage Admin accounts.
 
 ## 4. Main application layout
 
@@ -118,7 +118,7 @@ After login, every role should see a consistent layout.
 ### Desktop layout
 
 - **Left navigation:** Main sections such as Dashboard, Candidates, Search, and Member Directory. Admin and Super Admin see additional sections based on their role.
-- **Top bar:** ITNC module name, page title, and signed-in user's name. The account menu must follow role permissions; for Mudaresat it should provide only the basic Log Out action.
+- **Top bar:** ITNC module name, signed-in user's name, and Log Out. There is no separate account menu or profile page.
 - **Main area:** The current page, with a clear heading and one main action where possible.
 
 ### Mobile layout
@@ -136,16 +136,15 @@ After login, every role should see a consistent layout.
 | Register Candidate | Yes | Yes | Yes | Yes |
 | My Registered Candidates | Yes | No separate menu | Yes | Yes |
 | My Assigned Candidates | No | Yes | Yes | No |
-| Search Candidates | No | Yes, permitted results only | Yes | Yes |
+| Search Candidates | No | Yes, assigned candidates other than their own | Yes | Yes |
 | All Candidates | No | No | Yes | Yes |
 | Candidate Approval Queue | No | No | Yes | Yes |
 | Member Directory | No | Yes | Yes | Yes |
 | Member Management | No | No | Yes | Yes |
 | Reports | No | No | Yes | Yes |
-| My Profile | No | Yes | Yes | Yes |
 | Log Out | Yes | Yes | Yes | Yes |
 
-Mudaresat members should see a very small navigation with only **Dashboard**, **Register Candidate**, and **My Registered Candidates**. Their account menu should provide only the basic **Log Out** action. Do not show them a My Profile page or any other operational section.
+Mudaresat members should see a very small navigation with only **Dashboard**, **Register Candidate**, and **My Registered Candidates**. Every role has **Log Out**. There is no My Profile page.
 
 The menu should not show links that a user cannot access.
 
@@ -157,27 +156,19 @@ The menu should not show links that a user cannot access.
 
 Fields:
 
-- ITS ID or registered username
+- 8-digit ITS ID
 - Password
 
 Actions:
 
-- **Log In**
-- **Forgot Password?**
+- **Log in**
 
 Helpful interface messages:
 
-- “Enter your login details to continue.”
-- “Your login details are incorrect. Please try again.”
+- “Your login details are incorrect.”
 - “Your account is inactive. Please contact an administrator.”
 
-The authentication method has not yet been defined in the brief. The frontend should be designed so the login screen can connect either to the approved ITS One sign-in process or to accounts managed by the application. This decision must be made before implementing authentication.
-
-### Screen 2: Forgot password
-
-- Ask for the registered ITS ID or email address, depending on the chosen login method.
-- Show a neutral confirmation message after the request.
-- Provide a clear link back to Login.
+Login uses the ITS ID and password managed by the application. Password recovery is not in the current app.
 
 ### After successful login
 
@@ -218,40 +209,38 @@ Do not show general candidate statistics, assigned-candidate work, matchmaking s
 
 Show:
 
-- **My Assigned Candidates** — candidates currently assigned to the signed-in counselor.
-- **Needs My Attention** — assigned candidates that need the counselor to complete or update something.
-- **Recently Updated** — assigned candidates with recent activity.
-- **Quick Actions** — Register Candidate, My Assigned Candidates, and Search Candidates.
+- **Assigned candidates** — candidates currently assigned to the signed-in counselor.
+- **Waiting for review** — their counselor work list awaiting Admin review.
+- **Needs my attention** — returned registrations and incoming meeting requests, including unassigned registrations they submitted.
+- **Recently updated** — those same counselor work records, newest first.
+- **Quick Actions** — View assigned candidates and Search candidates.
 
-The candidate list should show the candidate name, ITS ID, candidate type, location, current matchmaking status, and last updated date where those fields are available and permitted.
+The candidate list shows the candidate name, ITS ID, age, type, branch, location, review state, availability where permitted, counselor on All Candidates, and last updated date.
 
 ### Admin dashboard
 
 Show:
 
-- **Total Candidates**
-- **Waiting for Approval**
-- **Not Yet Assigned**
-- **Assigned to Counselors**
-- **Recent Activity**
+- **Candidates**
+- **Waiting for review**
+- **Not assigned**
+- **Assigned to counselors**
+- **Recent activity**
 
 Quick actions:
 
-- Review Registrations
-- View All Candidates
-- Register Candidate
-- Manage Members
+- Review registrations
+- All candidates, from the recent activity heading
 
 ### Super Admin dashboard
 
-Show the Admin dashboard information, plus a simple overview of:
+Show the Admin dashboard information, plus:
 
-- Candidate outcomes by current matchmaking status.
-- Candidate activity over a selected period.
-- Member activity, such as candidates handled and recent updates.
-- Link to Custom Reports.
+- **Available**
+- **Not available**
+- **Open reports**
 
-Reports should be opened on a separate page so the dashboard remains easy to scan.
+Reports open on a separate page so the dashboard remains easy to scan.
 
 ## 7. Candidate registration flow
 
@@ -270,7 +259,7 @@ Possible results:
 - **Details found:** Continue to Step 2.
 - **ITS ID not found:** Show a clear error and allow the user to try again.
 - **ITS API unavailable:** Explain that details could not be fetched right now and provide a Retry action. Do not create an incomplete identity record silently.
-- **Candidate already registered:** Show the existing record and guide the user to open it, rather than creating a duplicate.
+- **Candidate already registered:** If the member can open that record, show it with an Open action. Otherwise tell them to ask an Admin. Do not create a duplicate.
 
 ### Step 2: Check fetched details
 
@@ -308,7 +297,7 @@ After submission, show a confirmation screen:
 
 “Candidate registration has been submitted for admin review.”
 
-Show the candidate reference or ITS ID and a button to return to the dashboard.
+Show the candidate ITS ID and a button to return to the dashboard.
 
 ### Step 5: Admin review and counselor assignment
 
@@ -326,7 +315,7 @@ For each request, the reviewer can:
 
 Recommended review actions are **Approve & Assign** and **Return for Correction**. A separate **Reject** action should be added only if the ITNC process defines when and why a request can be rejected.
 
-When returned for correction, show the reason to the person who submitted the registration. After correction, the candidate can be submitted again.
+When returned for correction, a reason is required. Show that reason to the person who submitted the registration. After correction, the candidate returns to pending review. An approved candidate can later be reassigned.
 
 ## 8. Candidate list and candidate work page
 
@@ -335,7 +324,7 @@ When returned for correction, show the reason to the person who submitted the re
 The application must show a different candidate list based on the signed-in role:
 
 - **Mudaresat — My Registered Candidates:** only records created by that Mudaresat member. They may open a record and edit its profile. They must not see candidates registered by another Mudaresat member or candidates merely assigned to a counselor.
-- **Counselors and Admin — My Assigned Candidates:** only candidates assigned to that member. They can open the full candidate work page for those records.
+- **Counselors and Admin — My Assigned Candidates:** candidates assigned to that member. Counselors also see unassigned registrations they submitted. They can open the full candidate work page for those records.
 - **Admin and Super Admin — All Candidates:** all candidate records, with filters and assignment information.
 
 Mudaresat do not get the general Search Candidates page. Their own registered-candidate list may have a simple name or ITS ID filter, but any filter must search only within their own registered records. It must not return candidates belonging to another member.
@@ -346,9 +335,9 @@ For Counselors, Admin, and Super Admin, recommended filters include:
 - Candidate name or ITS ID
 - Age range
 - Place / location
-- Current matchmaking status
-- Assigned counselor (Admin and Super Admin)
-- Registration fields approved for searching
+- Availability: Available / Not Available
+- Review state (Admin and Super Admin)
+- Assigned counselor (Admin and Super Admin All Candidates)
 
 Each result should show only the information needed for that role. Selecting a row or card opens the candidate page only if the user has permission to access that candidate.
 
@@ -367,7 +356,7 @@ The candidate page must change according to the user's role and the candidate's 
 | User | Candidate page access |
 |---|---|
 | Mudaresat | Only candidates registered by that same member. Can view registration/profile details, edit that candidate's profile, add follow-ups, and view follow-up history. No matchmaking status, assignment, or other internal work actions. |
-| Counselor | Only candidates assigned to that counselor. Can view and edit the profile, add follow-ups, update matchmaking status, and view relevant history. |
+| Counselor | Candidates assigned to that counselor, and unassigned registrations they submitted. Can view and edit the profile, add follow-ups, update matchmaking status, and view relevant history. A candidate assigned to another counselor can be opened as a preview without contact details or internal work. |
 | Admin | Any candidate. Can review, edit, assign, and work on candidate records. |
 | Super Admin | Any candidate. Can perform all Admin candidate actions except assigning candidates to themselves. |
 
@@ -396,7 +385,7 @@ For Counselors, Admin, and Super Admin, the full candidate work page can use the
 
 - Open the existing registration information in an editable form.
 - Mudaresat may edit only candidates they registered.
-- Counselors may edit candidates assigned to them.
+- Counselors may edit candidates assigned to them, and unassigned registrations they submitted. Returned registrations show the return reason.
 - Admin and Super Admin may edit any candidate.
 - Group fields in the same way as the registration form.
 - Show Save Changes and Cancel actions.
@@ -427,28 +416,19 @@ Earlier entries must remain available. A new follow-up must never silently repla
 
 ## 10. Matchmaking status flow
 
-The candidate work page should show the current status clearly, with an **Update Status** action for users who have permission.
+The candidate work page shows matchmaking as pair records, not a free status picker.
 
-### Update status
+### Pair actions
 
-1. Select Update Status.
-2. Choose the new status from the approved status list.
-3. Add a note or reason if required by the process.
-4. Review the change.
-5. Save the update.
+1. Search for an assigned opposite-gender candidate.
+2. Shortlist them from one of the signed-in member's assigned candidates, up to three current shortlists.
+3. The shortlist owner sends a meeting request.
+4. The counselor assigned to the other candidate accepts the request from that candidate's profile.
+5. Either counselor can then mark Nisbat done.
 
-After saving, show the new status on the candidate page and add a record to Status History.
+Each matchmaking record contains both candidate IDs, the member ID of the person saving the record, the pair status, and the date and time. Records are append-only.
 
-Each status-history record should contain:
-
-- Candidate ID
-- Previous status
-- New status
-- Member ID of the person making the change
-- Date and time
-- Reason or note, where entered
-
-Matchmaking status options are `1` Available, `2` Shortlisted, `3` Pending Meeting Request, `4` Accepted Meeting Request, and `5` Nisbat Done. Display them consistently in filters, candidate lists, dashboards, and reports.
+Matchmaking status options are `1` Available, `2` Shortlisted, `3` Pending Meeting Request, `4` Meeting Request Accepted, and `5` Nisbat Done. Display them consistently on candidate matchmaking history and in reports. Status `1` or `2` keeps both candidates Available; `3`, `4`, or `5` marks them Not Available. Lists show that availability label.
 
 ## 11. Candidate Search flow
 
@@ -456,17 +436,11 @@ The general Search Candidates page is available to **Counselors, Admin, and Supe
 
 Screen heading: **Search Candidates**
 
-The purpose of this page is to help an authorised counselor or administrator find candidates within their permitted access.
+The purpose of this page is to find an assigned candidate, then shortlist them against one of the signed-in member's opposite-gender candidates.
 
-Suggested search experience:
+Search filters are age, ITS ID, name, jamaat, Jamea branch, darajah, type, and, for Admin and Super Admin, availability. Results show name, ITS ID, type, age, jamaat, branch, and darajah. Counselors do not see counselor identity or availability.
 
-1. Start with a simple search field for name or ITS ID.
-2. Open **More Filters** to see additional fields.
-3. Set age, place, candidate type, status, and other approved filters.
-4. Select **Apply Filters**.
-5. Open a result to view the candidate, subject to the user's permissions.
-
-Counselors see only candidates assigned to them. Admin and Super Admin can search all candidates. A search must never reveal candidate details that the signed-in member is not allowed to view.
+Counselors search assigned candidates other than their own. Admin and Super Admin search every assigned candidate. Unassigned candidates are excluded. A result can be opened as a profile preview, or shortlisted.
 
 For Mudaresat, the only way to find their records is through **My Registered Candidates**. Any basic filter shown there must remain restricted to records registered by that member.
 
@@ -512,37 +486,27 @@ Reports are available to Admin and Super Admin.
 
 ### Reports overview
 
-Provide a few clear report types:
+One report page shows:
 
-- Candidate count by matchmaking status.
-- Talabat and Talebaat totals.
-- Candidate outcomes over a selected period.
+- Candidate, Talabat, and Talebaat totals.
+- Registration review states.
+- Current matchmaking status counts.
 - Candidates handled by each member.
-- Member activity over a selected period.
+- Member activity: registrations, follow-ups, matchmaking, and profile updates.
 
-### Custom report flow
+### Report flow
 
-1. Select a report type or start a custom report.
-2. Select the date range.
-3. Select approved filters, such as candidate type, status, location, or member.
-4. Select **Generate Report**.
-5. Review the results.
-6. Export only in the formats approved by ITNC.
+1. Select a date range and optional filters: candidate type, review state, matchmaking status, watan, and assigned counselor.
+2. Select **Generate report**.
+3. Review the results.
 
-Reports should have clear titles, date ranges, and totals. Personal candidate information should only be included when necessary and authorised.
+Reports have clear titles and totals. They do not include candidate names, contact details, or export.
 
 ## 14. Profile and account menu
 
-For Counselors, Admin, and Super Admin, the top-bar account menu may include:
+Every role has **Log Out** in the top bar. There is no My Profile page, change-password screen, or password recovery.
 
-- My Profile
-- Change Password, if supported by the selected authentication method
-- Help / Contact Admin
-- Log Out
-
-Mudaresat members should see only **Log Out** in the account menu. They do not need a separate My Profile page or additional account-management options inside the module. Password recovery, if supported, remains available from the shared login screen.
-
-Users who have a My Profile page should not be able to change their role or permissions themselves.
+Members cannot change their own role or permissions.
 
 ## 15. Important interface states
 
@@ -573,7 +537,7 @@ The design should feel modern but remain comfortable for users with different le
 - Simple cards and tables; avoid unnecessary decoration.
 - One consistent primary button style.
 - Use warning and error colours only when needed.
-- Use familiar labels such as “Add Candidate”, “Save Changes”, and “Update Status”.
+- Use familiar labels such as “Register candidate”, “Save changes”, and “Send meeting request”.
 
 ### Accessibility requirements
 
@@ -587,26 +551,24 @@ The design should feel modern but remain comfortable for users with different le
 - Use readable tables with clear column headings.
 - Support browser zoom and smaller screens without hiding important actions.
 
-## 17. Suggested frontend page map
+## 17. Frontend page map
 
-| Page | Suggested route | Who can access it |
-|---|---|---|
-| Login | `/login` | Internal ITNC users only: Super Admin, Admin, Counselors, and Mudaresat |
-| Forgot Password | `/forgot-password` | Internal ITNC users only, if supported by the chosen authentication method |
-| Dashboard | `/dashboard` | All signed-in users |
-| My Registered Candidates | `/candidates/registered-by-me` | Mudaresat; only candidates registered by the signed-in member |
-| My Assigned Candidates | `/candidates/assigned` | Counselors and Admin; candidates assigned to the signed-in member |
-| All Candidates | `/candidates` | Admin and Super Admin |
-| Register Candidate | `/candidates/new` | Mudaresat, Counselors, Admin, and Super Admin |
-| Candidate Work Page | `/candidates/:candidateId` | Users with access to that candidate |
-| Search Candidates | `/search` | Counselors, Admin, and Super Admin; Mudaresat use their own registered-candidate list only |
-| Approval Queue | `/approvals` | Admin and Super Admin |
-| Member Directory | `/members/directory` | Counselors, Admin, and Super Admin |
-| Member Management | `/members/manage` | Admin and Super Admin |
-| Reports | `/reports` | Admin and Super Admin |
-| My Profile | `/profile` | Counselors, Admin, and Super Admin |
+The app stays on one URL. `App.jsx` keeps the current page in state.
 
-These are frontend route suggestions, not final backend API endpoints.
+| Page | Who can access it |
+|---|---|
+| Login | Internal ITNC users only: Super Admin, Admin, Counselors, and Mudaresat |
+| Dashboard | All signed-in users |
+| My Registered Candidates | Mudaresat; only candidates registered by the signed-in member |
+| My Assigned Candidates | Counselors and Admin; candidates assigned to the signed-in member. Counselors also see unassigned registrations they submitted |
+| All Candidates | Admin and Super Admin |
+| Register Candidate | Mudaresat, Counselors, Admin, and Super Admin |
+| Candidate Work Page | Users with access to that candidate |
+| Search Candidates | Counselors, Admin, and Super Admin; Mudaresat use their own registered-candidate list only |
+| Approval Queue | Admin and Super Admin |
+| Member Directory | Counselors, Admin, and Super Admin |
+| Member Management | Admin and Super Admin |
+| Reports | Admin and Super Admin |
 
 ## 18. Reusable frontend structure
 
@@ -660,13 +622,13 @@ Fetch ITS Details               Candidate Work Page                   |
         v                              +--------------------+
 Complete Registration                  |          |         |
         |                              v          v         v
-        v                         Edit Profile Follow-up Status Update
+        v                         Edit Profile Follow-up Shortlist / Meeting
 Submit for Approval                   |          |         |
         |                              v          v         v
-        v                         Save Change Add Entry Save New Status
+        v                         Save Change Add Entry Save Pair Status
 Admin Review                                    |         |
         |                                         v         v
-        +--> Return for Correction            History   Status History
+        +--> Return for Correction            History   Matchmaking History
         |           |
         |           v
         |     Mudaresat edits only the profile
@@ -688,24 +650,20 @@ enter matchmaking, Admin, or reporting flows. Super Admin additionally has
 access to Admin account management.
 ```
 
-## 20. Decisions to confirm before development
+## 20. Current product decisions
 
-The frontend flow can be designed now, but the following business rules should be confirmed before the screens are connected to the live API:
+1. **Login method:** Users sign in with an 8-digit ITS ID and a password managed by the application.
+2. **Counselor search access:** Counselors search assigned candidates other than their own, without counselor identity or availability.
+3. **Registration corrections:** The registering member can edit a returned candidate, including a Counselor who submitted an unassigned registration. Returned candidates show the return reason.
+4. **Approval actions:** Admin can approve and assign, or return for correction. There is no Reject action.
+5. **Candidate statuses:** Matchmaking uses `1` Available, `2` Shortlisted, `3` Pending Meeting Request, `4` Meeting Request Accepted, and `5` Nisbat Done.
+6. **Registration form:** The current profile fields are branch, darajah, mother name, qualification, about, hobbies, spouse preferences, and parents' view. ITS details stay read-only.
+7. **Follow-up fields:** Conversation, communication, challenge, mindset, and preferred ITS.
+8. **Member removal:** Members are deactivated. Super Admin accounts cannot be changed from member management.
+9. **Report export:** Reports are on-screen only. Export is not included.
+10. **Notifications:** The app does not send notifications.
 
-1. **Login method:** Will users sign in through ITS One, or will the module manage member usernames and passwords?
-2. **Counselor search access:** The proposed default is that Counselors can search only candidates assigned to them. Confirm whether any broader access is required.
-3. **Mudaresat registration corrections:** When Admin returns a registration for correction, the Mudaresat member who registered it should be able to edit that candidate's profile and resubmit it. Confirm whether any specific fields become locked after approval.
-4. **Approval actions:** Can Admin reject a registration, or should the reviewer only approve it or return it for correction?
-5. **Candidate statuses:** Matchmaking uses `1` Available, `2` Shortlisted, `3` Pending Meeting Request, `4` Accepted Meeting Request, and `5` Nisbat Done. Confirm whether any of these are role-specific.
-6. **Registration form:** What are the final fields, which are mandatory, and which can be edited after approval?
-7. **Follow-up fields:** Confirm whether conversation, communication, challenge, mindset, and preferred ITS remain the full follow-up record.
-8. **Member removal:** Should members be deactivated instead of permanently deleted? Deactivation is recommended so history remains intact.
-9. **Report export:** Which export formats and which candidate fields may be included in reports?
-10. **Notifications:** Should the system notify the submitting member when a registration is approved or returned, and notify a counselor when a candidate is assigned?
-
-The Mudaresat restrictions and removal of Qasr e Aali as a separate role are treated as confirmed requirements in this document, not open questions.
-
-Until the remaining points are confirmed, the frontend should use configurable lists and permission rules rather than hard-coding assumptions.
+The Mudaresat restrictions and removal of Qasr e Aali as a separate role are confirmed requirements. Remaining matchmaking close/conflict rules and deployment work are listed in `tbd.md`.
 
 ## 21. Recommended build order
 
@@ -721,7 +679,7 @@ Build the frontend in this order so the core workflow is usable early:
 8. Admin reports.
 9. Accessibility checks, mobile testing, and final visual improvements.
 
-**Recommended starting point:** Build the shared layout and role-based navigation first. Test the restricted Mudaresat journey separately from the Counselor journey: a Mudaresat member must only register candidates, view and edit candidates registered by that member, and add follow-ups for those candidates. Then complete the Admin approval/assignment and Counselor work journeys.
+The current frontend already follows this order. Remaining work is listed in `tbd.md`.
 
 ## 22. Explicitly out of scope: candidate login
 

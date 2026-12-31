@@ -71,38 +71,38 @@ Roles: `mudaresat`, `counselor`, `admin`, `super_admin`.
 All candidate routes require a session.
 
 - `mudaresat` sees candidates they registered (`registered_byITS`), without `memberIts`, `memberName`, or `mmStatus`.
-- `counselor` sees candidates assigned to them (`member_ITS`).
+- `counselor` sees candidates assigned to them (`member_ITS`), plus unassigned candidates they registered.
 - `admin` and `super_admin` see every candidate.
 
-`GET /api/candidates?q=&status=` returns `{ "candidates": [...] }`, newest first. `q` searches name, ITS ID, and watan. `status` is `pending`, `returned`, or `approved`.
+`GET /api/candidates?q=&status=&gender=&watan=&memberIts=&mmStatus=` returns `{ "candidates": [...] }`, newest first. `q` searches name, ITS ID, and watan. `status` is `pending`, `returned`, or `approved`. `gender` is `0` or `1`. `mmStatus` is `Available` or `Not Available`. List rows include `lastUpdated` and, for counselors and admins, `incomingMeeting`.
 
 `GET /api/candidates/:its` returns `{ "candidate": { ... } }` with the full `mumin` and `candidate` details, or `404` when the candidate is missing or inaccessible. Counselor and admin detail responses include `activity`, newest first: a `registered` entry, then `updated` entries from profile and review changes. Mudaresat detail responses omit `activity`.
 
-A counselor can also open a candidate assigned to another counselor. That response has `contactVisible: false` and omits contact details, address, assignment, availability, follow-ups, matchmaking, and activity. Unassigned candidates return `404` for counselors.
+A counselor can also open a candidate assigned to another counselor. That response has `contactVisible: false` and omits contact details, address, assignment, availability, follow-ups, matchmaking, and activity. A counselor can open and correct an unassigned candidate they registered. Other unassigned candidates return `404` for counselors.
 
 `reviewStatus` is returned by name and stored in `candidate.reg_status` as its index in `REVIEW_STATUSES` (`src/reviewStatus.js`). `mmStatus` is `Available` when the candidate's latest matchmaking status is missing, `1`, or `2`, and `Not Available` when it is `3`, `4`, or `5`. `gender` is `0` for male, `1` for female, or `null`.
 
-`GET /api/its/:its` returns `{ "mumin": { ... } }` from the ITS API for a candidate who is not yet registered.
+`GET /api/its/:its` returns `{ "mumin": { "its", "nameEn", "nameAr", "age", "gender", "height", "maritalStatus", "jamaat", "watan" } }` from the ITS API for a candidate who is not yet registered. If the ITS ID is already registered, the response is `409 already_registered`. When the signed-in member can open that record, the body also includes `{ "candidate": { "its", "nameEn" } }`.
 
 `POST /api/candidates` takes `its` plus optional profile fields, saves the ITS details to `mumin`, and returns `201` with the new `pending` candidate.
 
 `POST /api/candidates/:its/followups` adds a follow-up and returns `201`. The body can include `conversation`, `communication` (up to 20 characters), `newChallenge`, `mindset`, and an optional 8-digit `preferredIts`; at least one field is required. `GET /api/candidates/:its` includes `followups`, newest first. Earlier follow-ups are never replaced. Mudaresat responses omit the follow-up author ITS.
 
-`GET /api/match-candidates` returns `{ "candidates": [{ "its", "nameEn", "nameAr", "gender" }] }` for counselors and admins, so a pair can be chosen outside the signed-in member's own candidate list.
+`GET /api/match-candidates` returns `{ "candidates": [{ "its", "nameEn", "nameAr", "gender" }] }` for assigned candidates. Counselors see only candidates assigned to them. Admins see every assigned candidate.
 
-`GET /api/match-search` supports combined optional filters: `ageMin`, `ageMax`, exact `its`, partial `name`, partial `jamaat`, partial `branch`, `darajahMin`, and `darajahMax`. Candidates with no assigned counselor are excluded, and so are candidates assigned to the signed-in counselor. All supplied filters are combined.
+`GET /api/match-search` supports combined optional filters: `ageMin`, `ageMax`, exact `its`, partial `name`, partial `jamaat`, partial `branch`, `darajahMin`, `darajahMax`, `gender`, and `mmStatus`. Unassigned candidates are excluded. For a counselor, candidates assigned to them are also excluded. Counselor search results omit `memberIts`, `memberName`, `mmStatus`, and `incomingMeeting`. Counselors cannot filter by `mmStatus`. All supplied filters are combined.
 
-`POST /api/candidates/:its/matchmaking` takes `{ "toIts", "status" }` and returns `201`. Status `2` shortlists an opposite-gender candidate, with a maximum of three current shortlists per source candidate. The shortlist owner sends status `3` directly; the counselor assigned to the target accepts through `POST /api/candidates/:requesterIts/matchmaking/:recipientIts/accept-meeting`, which records status `4`. After status `4`, either counselor can record status `5` (Nisbat Done) directly. Status `6` and statuses `7` and `8` are not valid statuses. Saving a record refreshes `mmStatus` for both candidates. Records are append-only. Mudaresat cannot list match candidates, add matchmaking records, or see matchmaking history.
+`POST /api/candidates/:its/matchmaking` takes `{ "toIts", "status" }` and returns `201`. Status `2` shortlists an opposite-gender candidate, with a maximum of three current shortlists per source candidate. The shortlist owner sends status `3` directly; the counselor assigned to the target accepts through `POST /api/candidates/:requesterIts/matchmaking/:recipientIts/accept-meeting`, which records status `4` (Meeting Request Accepted). After status `4`, either counselor can record status `5` (Nisbat Done) directly. Valid statuses are `1` through `5`. Saving a record refreshes `mmStatus` for both candidates. Records are append-only. Mudaresat cannot list match candidates, add matchmaking records, or see matchmaking history.
 
-For an existing database, apply the matchmaking workflow update with `npm run migrate-matchmaking-workflow` from `backend/` after configuring `.env`. It converts pending Nisbat requests (status `7`) to meeting accepted (status `4`), converts accepted Nisbat requests (status `8`) to Nisbat Done (status `5`), removes status `6` records and the obsolete status labels, refreshes candidate availability, and limits valid statuses to `1` through `5`.
-
-`PATCH /api/candidates/:its` updates profile fields. An edit by `mudaresat`, or any edit of a `returned` candidate, sets it back to `pending`.
+`PATCH /api/candidates/:its` updates profile fields. An edit of a `returned` candidate sets it back to `pending`. A Mudaresat edit of an approved candidate keeps it approved.
 
 `POST /api/candidates/:its/approve` takes `{ "counselorIts": 30471001 }` and assigns an active counselor. An `admin` can also assign the candidate to themselves.
 
-`POST /api/candidates/:its/return` sends the candidate back for correction.
+`POST /api/candidates/:its/return` takes `{ "reason": "..." }` and sends the candidate back for correction. The reason is stored with the review history and returned as `returnReason` while the candidate is returned.
 
-Both review routes are for admins and only apply to `pending` candidates.
+`POST /api/candidates/:its/assign` takes `{ "counselorIts": 30471001 }` and reassigns an approved candidate. An `admin` can assign to themselves. A `super_admin` can assign only to counselors.
+
+Approve and return apply only to `pending` candidates. Assign applies only to `approved` candidates. These routes are for admins.
 
 `GET /api/counselors` returns `{ "counselors": [{ "its", "name" }] }` for admins. For an `admin`, the list starts with that admin.
 
