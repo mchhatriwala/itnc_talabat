@@ -39,6 +39,7 @@ export default function App() {
   const [report, setReport] = useState(null)
   const [reportFilters, setReportFilters] = useState(blankReport)
   const [selectedRecord, setSelectedRecord] = useState(null)
+  const [followupOpen, setFollowupOpen] = useState(false)
   const [profile, setProfile] = useState(null)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -136,9 +137,10 @@ export default function App() {
   const pending = candidates.filter(candidate => candidate.reviewStatus === 'pending')
   const navigation = navFor(role)
   const visible = useMemo(() => candidates
+    .filter(candidate => role !== 'Admin' || candidate.memberIts === member.its)
     .filter(candidate => `${candidate.nameEn ?? ''} ${candidate.nameAr ?? ''} ${candidate.its} ${candidate.watan ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
     .filter(candidate => !statusFilter || candidate.reviewStatus === statusFilter),
-  [candidates, query, statusFilter])
+  [candidates, query, statusFilter, member])
 
   const storeCandidate = candidate => {
     if (sessionId.current !== session) return
@@ -155,6 +157,7 @@ export default function App() {
     view.current++
     setPage(nextPage)
     setSelectedRecord(null)
+    setFollowupOpen(false)
     setEditing(false)
     setMenuOpen(false)
     setNotice('')
@@ -171,7 +174,7 @@ export default function App() {
       role === 'Mudaresat' || candidate.contactVisible === false ? [] : api.listMatchCandidates(),
     ])
     if (!isCurrent()) return
-    storeCandidate(candidate)
+    if (candidate.contactVisible !== false) storeCandidate(candidate)
     setSelectedRecord(candidate)
     setCounselors(available)
     setMatchCandidates(identities)
@@ -187,7 +190,7 @@ export default function App() {
     setSelectedRecord(candidate)
     setFollowupDraft(blankFollowup)
     setEditing(false)
-    setPage('followups')
+    setFollowupOpen(true)
     setMenuOpen(false)
     setNotice('')
   })
@@ -313,8 +316,8 @@ export default function App() {
   if (restoring) return <main className="login-wrap"><p className="login sub" role="status">Loading information…</p></main>
   if (!member) return <Login onLogin={setMember} initialError={sessionError}/>
 
-  const title = selected && page !== 'followups' ? candidateName(selected) : ({
-    dashboard: 'Overview', register: 'Register a candidate', followups: 'Follow-ups',
+  const title = followupOpen ? 'Follow-ups' : selected ? candidateName(selected) : ({
+    dashboard: 'Overview', register: 'Register a candidate',
     candidates: navigation.find(item => item.id === 'candidates')?.label || 'Candidates',
     search: 'Search candidates', approvals: 'Review registrations',
     members: 'Member directory', manage: 'Manage members', reports: 'Reports',
@@ -322,10 +325,10 @@ export default function App() {
 
   let content
   if (selected) {
-    content = page === 'followups'
+    content = followupOpen
       ? <FollowupDetail candidate={selected} busy={busy} followupDraft={followupDraft} setFollowupDraft={setFollowupDraft}
-        onBack={() => { view.current++; setPage('candidates'); setNotice('') }} onSave={saveFollowup}/>
-      : <CandidateDetail candidate={selected} counselors={counselors} busy={busy} role={role} profile={profile} setProfile={setProfile} backLabel={page === 'search' ? 'search results' : undefined}
+        onBack={() => { view.current++; setFollowupOpen(false); setNotice('') }} onSave={saveFollowup}/>
+      : <CandidateDetail candidate={selected} counselors={counselors} busy={busy} role={role} memberIts={member.its} profile={profile} setProfile={setProfile} backLabel={page === 'search' ? 'search results' : undefined}
       matchCandidates={matchCandidates} photoWork={localWork} onMatchAction={updateMatchStatus} onMatchAccept={acceptMatchRequest}
       editing={editing} setEditing={setEditing} assignTo={assignTo} setAssignTo={setAssignTo}
       onBack={() => { view.current++; setSelectedRecord(null); setEditing(false); setNotice('') }} onSaveProfile={saveProfile}
@@ -348,7 +351,7 @@ export default function App() {
   } else if (page === 'dashboard') {
     content = <Dashboard role={role} candidates={candidates} onNavigate={goTo} onOpen={openCandidate}/>
   } else if (page === 'search') {
-    content = <CandidateSearch candidates={candidates} onUnauthorized={handleError} onOpenCandidate={openCandidate}/>
+    content = null
   } else if (page === 'candidates') {
     content = <CandidateList role={role} title={title} candidates={visible} query={query} setQuery={setQuery}
       statusFilter={statusFilter} setStatusFilter={setStatusFilter} onRegister={() => navigate('register')} onSearch={() => goTo('search')} onOpen={openCandidate}/>
@@ -357,6 +360,9 @@ export default function App() {
   } else {
     content = <Dashboard role={role} candidates={candidates} onNavigate={goTo} onOpen={openCandidate}/>
   }
+  const search = page === 'search' && loadState === 'ready' && <div hidden={!!selected}>
+    <CandidateSearch candidates={candidates} onUnauthorized={handleError} onOpenCandidate={openCandidate}/>
+  </div>
 
   return <div className="app" onKeyDown={event => { if (event.key === 'Escape') setMenuOpen(false) }}>
     <aside id="main-navigation" className={'sidebar ' + (menuOpen ? 'open' : '')}>
@@ -370,6 +376,6 @@ export default function App() {
       <button ref={menuButton} className="menu-toggle" aria-label="Toggle navigation" aria-controls="main-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>☰</button>
       <div className="crumb">ITNC <span>/</span> {title}</div>
       <div className="user"><span className="avatar">{member.name.slice(0, 1)}</span><span>{member.name}<small>{role}</small></span><button className="logout" onClick={signOut}>Log out</button></div>
-    </header><div className="content">{notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss">×</button></div>}{content}</div></main>
+    </header><div className="content">{notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss">×</button></div>}{content}{search}</div></main>
   </div>
 }

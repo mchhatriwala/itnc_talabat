@@ -7,6 +7,11 @@ const ITS_PARAM = ':its{[1-9][0-9]{7}}'
 const ASSIGNABLE = { admin: ['mudaresat', 'counselor'], super_admin: ['mudaresat', 'counselor', 'admin'] }
 
 const publicMember = ({ its, name, role, isActive, phone, email }) => ({ its, name, role, isActive, phone, email })
+const inDirectory = (viewer, member) => ({
+  counselor: member.role === 'counselor' && member.its !== viewer.its,
+  admin: ['mudaresat', 'counselor', 'admin'].includes(member.role),
+  super_admin: true,
+}[viewer.role])
 const canManage = (actor, target) => actor.its !== target.its && (ASSIGNABLE[actor.role] ?? []).includes(target.role)
 const readBody = async c => {
   const body = await c.req.json().catch(() => null)
@@ -40,7 +45,7 @@ export function memberRoutes(deps) {
 
   routes.get('/members', signedIn, requireStaff, async c => {
     const members = await deps.listMembers({ search: c.req.query('q')?.trim() })
-    return c.json({ members: members.map(publicMember) })
+    return c.json({ members: members.filter(member => inDirectory(c.get('member'), member)).map(publicMember) })
   })
 
   routes.get(`/members/lookup/${ITS_PARAM}`, signedIn, requireAdmin, async c => {

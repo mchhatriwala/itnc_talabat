@@ -254,8 +254,9 @@ export async function listMatchCandidates(db) {
 }
 
 export async function searchMatchCandidates(db, filter) {
-  const where = ['(c.member_ITS IS NULL OR c.member_ITS <> ?)']
-  const params = [filter.excludeMemberIts]
+  const where = ['c.member_ITS IS NOT NULL']
+  const params = []
+  if (filter.excludeMemberIts !== undefined) { where.push('c.member_ITS <> ?'); params.push(filter.excludeMemberIts) }
   const like = value => `%${String(value).replace(/[\\%_]/g, '\\$&')}%`
   if (filter.its !== undefined) { where.push('c.ITS = ?'); params.push(filter.its) }
   if (filter.name) {

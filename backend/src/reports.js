@@ -49,7 +49,7 @@ function parseFilter(query) {
 export function reportRoutes(deps) {
   const routes = new Hono()
   routes.get('/reports', requireMember(deps), async c => {
-    if (c.get('member').role !== 'super_admin') return fail(c, 403, 'forbidden', 'Only super admins can do this.')
+    if (!['admin', 'super_admin'].includes(c.get('member').role)) return fail(c, 403, 'forbidden', 'Only admins can do this.')
     const filter = parseFilter(c.req.query())
     if (!filter) return fail(c, 400, 'invalid_input', 'Check the report filters and try again.')
     return c.json({ report: await deps.readReport(filter) })

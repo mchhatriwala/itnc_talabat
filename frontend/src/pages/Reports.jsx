@@ -3,8 +3,8 @@ import { matchLabels, reviewLabels } from '../data/demoData'
 const bars = (rows, total) => rows.map(([label, count]) => <div key={label}><span>{label}</span><div className="bar"><i style={{ width: `${total ? count / total * 100 : 0}%` }}/></div><strong>{count}</strong></div>)
 
 export default function Reports({ report, filters, setFilters, members, busy, onGenerate }) {
-  const counselors = members.filter(member => member.role === 'Counselor')
-  return <><div className="page-head"><p className="eyebrow">SUPER ADMIN</p><h1>Reports</h1><p className="sub">Candidate totals, matchmaking, assignments, and member activity.</p></div>
+  const counselors = members.filter(member => member.role === 'Counselor' || member.role === 'Admin')
+  return <><div className="page-head"><p className="eyebrow">ADMINISTRATION</p><h1>Reports</h1><p className="sub">Candidate totals, matchmaking, assignments, and member activity.</p></div>
     <form className="form-section" onSubmit={event => { event.preventDefault(); onGenerate() }}>
       <div className="form-grid">
         <label className="field">From<input type="date" value={filters.from} onChange={e => setFilters({ ...filters, from: e.target.value })}/></label>

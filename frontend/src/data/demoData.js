@@ -7,13 +7,14 @@ export const navFor = role => [
     { id: 'search', label: 'Search candidates' },
     { id: 'members', label: 'Member directory' },
   ] : []),
+  ...(role === 'Admin' ? [{ id: 'candidates', label: 'My assigned candidates' }] : []),
   ...(role === 'Admin' || role === 'Super Admin' ? [
     { id: 'search', label: 'Search candidates' },
     { id: 'approvals', label: 'Review registrations' },
     { id: 'members', label: 'Member directory' },
     { id: 'manage', label: 'Manage members' },
+    { id: 'reports', label: 'Reports' },
   ] : []),
-  ...(role === 'Super Admin' ? [{ id: 'reports', label: 'Reports' }] : []),
 ]
 
 export const reviewLabels = { pending: 'Pending Review', returned: 'Returned for Correction', approved: 'Approved' }

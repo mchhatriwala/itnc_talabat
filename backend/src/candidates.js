@@ -169,8 +169,11 @@ export function candidateRoutes(deps) {
   routes.get(`/candidates/${ITS_PARAM}`, signedIn, async c => {
     const member = c.get('member')
     const its = Number(c.req.param('its'))
-    const candidate = await deps.findCandidate(its, scopeFor(member))
-      ?? (member.role === 'counselor' ? await deps.findCandidate(its, {}) : null)
+    let candidate = await deps.findCandidate(its, scopeFor(member))
+    if (!candidate && member.role === 'counselor') {
+      const other = await deps.findCandidate(its, {})
+      if (other?.memberIts != null) candidate = other
+    }
     if (!candidate) return notFound(c)
     return c.json({ candidate: await candidateWithWork(candidate, member) })
   })
@@ -205,7 +208,7 @@ export function candidateRoutes(deps) {
     const candidates = await deps.searchMatchCandidates({
       its, name: query.name?.trim() || undefined, jamaat: query.jamaat?.trim() || undefined,
       branch: query.branch?.trim() || undefined, ageMin, ageMax, darajahMin, darajahMax,
-      excludeMemberIts: member.its,
+      excludeMemberIts: member.role === 'counselor' ? member.its : undefined,
     })
     return c.json({ candidates: candidates.map(candidate => publicCandidate(candidate, member)) })
   })
@@ -319,8 +322,10 @@ export function candidateRoutes(deps) {
 
   routes.post(`/candidates/${ITS_PARAM}/approve`, signedIn, requireAdmin, async c => {
     const { counselorIts } = (await readBody(c)) ?? {}
+    const member = c.get('member')
     const counselor = isValidIts(counselorIts) && await deps.findMember(counselorIts)
-    if (counselor?.role !== 'counselor' || !counselor.isActive) {
+    const assignable = counselor?.role === 'counselor' || (member.role === 'admin' && counselorIts === member.its)
+    if (!assignable || !counselor?.isActive) {
       return fail(c, 400, 'invalid_input', 'Choose an active counselor.')
     }
     return decide(c, { reviewStatus: REVIEW_STATUS.approved, memberIts: counselorIts })
@@ -328,7 +333,11 @@ export function candidateRoutes(deps) {
 
   routes.post(`/candidates/${ITS_PARAM}/return`, signedIn, requireAdmin, c => decide(c, { reviewStatus: REVIEW_STATUS.returned }))
 
-  routes.get('/counselors', signedIn, requireAdmin, async c => c.json({ counselors: await deps.listCounselors() }))
+  routes.get('/counselors', signedIn, requireAdmin, async c => {
+    const { its, name, role } = c.get('member')
+    const counselors = await deps.listCounselors()
+    return c.json({ counselors: role === 'admin' ? [{ its, name }, ...counselors] : counselors })
+  })
 
   return routes
 }
