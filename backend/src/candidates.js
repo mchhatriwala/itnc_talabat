@@ -277,6 +277,7 @@ export function candidateRoutes(deps) {
     const candidates = await deps.searchMatchCandidates({
       its, name: query.name?.trim() || undefined, jamaat: query.jamaat?.trim() || undefined,
       branch: query.branch?.trim() || undefined, ageMin, ageMax, darajahMin, darajahMax, gender, mmStatus,
+      availableOnly: member.role === 'counselor' && !mmStatus,
       excludeMemberIts: member.role === 'counselor' ? member.its : undefined,
     })
     return c.json({ candidates: candidates.map(candidate => publicSearch(candidate, member)) })
@@ -307,7 +308,7 @@ export function candidateRoutes(deps) {
     const body = (await readBody(c)) ?? {}
     const toIts = body.toIts
     const status = body.status
-    if (Object.keys(body).some(key => key !== 'toIts' && key !== 'status') || !isValidIts(toIts) || toIts === fromIts || !isMatchStatus(status) || ![2, 3, 5].includes(status)) {
+    if (Object.keys(body).some(key => key !== 'toIts' && key !== 'status') || !isValidIts(toIts) || toIts === fromIts || !isMatchStatus(status) || ![1, 2, 3, 5].includes(status)) {
       return fail(c, 400, 'invalid_input', 'Check the matchmaking details and try again.')
     }
     const to = await deps.findCandidate(toIts, {})
@@ -318,6 +319,9 @@ export function candidateRoutes(deps) {
     }
 
     const previous = await latestPair(fromIts, toIts)
+    if (status === 1 && ![3, 4, 5].includes(previous?.status)) {
+      return matchConflict(c, 'invalid_match_transition', 'A meeting or completed Nisbat can be called off.')
+    }
     if (status === 2 && previous?.status === 2) return matchConflict(c, 'already_shortlisted', 'This candidate is already shortlisted.')
     if (status === 2 && [3, 4, 5].includes(previous?.status)) return matchConflict(c, 'invalid_match_transition', 'This match has already moved past shortlisting.')
     if (status === 3 && (previous?.status !== 2 || previous.fromCandidateIts !== fromIts || previous.toCandidateIts !== toIts)) {

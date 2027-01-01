@@ -41,6 +41,7 @@ function ShortlistedCandidates({ candidate, matches, photoWork, busy, onAction, 
           {item.status === 3 && item.fromCandidateIts === candidate.its && <span className="shortlist-state">Meeting request sent · waiting for response</span>}
           {item.status === 4 && <button className="secondary" disabled={busy} onClick={() => onAction(otherIts, 5)}>Mark Nisbat done</button>}
           {item.status === 5 && <span className="shortlist-state">Nisbat done</span>}
+          {[3, 4, 5].includes(item.status) && <button className="secondary" disabled={busy} onClick={() => onAction(otherIts, 1)}>Call off</button>}
         </div>
       </li>
     })}</ul> : <p className="empty-inline">No candidates shortlisted yet.</p>}

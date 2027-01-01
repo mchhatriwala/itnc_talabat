@@ -236,7 +236,9 @@ export async function createMatchmaking(db, record) {
       [record.fromCandidateIts, record.toCandidateIts, record.toCandidateIts, record.fromCandidateIts],
     )
     const previousStatus = previous ? Number(previous.status) : null
-    if (record.status === 2) {
+    if (record.status === 1) {
+      if (![3, 4, 5].includes(previousStatus)) throw Object.assign(new Error('A meeting or completed Nisbat can be called off.'), { code: 'invalid_match_transition' })
+    } else if (record.status === 2) {
       if (previousStatus === 2) throw Object.assign(new Error('This candidate is already shortlisted.'), { code: 'already_shortlisted' })
       if ([3, 4, 5].includes(previousStatus)) throw Object.assign(new Error('This match has already moved past shortlisting.'), { code: 'invalid_match_transition' })
       const [[count]] = await db.execute(
@@ -306,6 +308,7 @@ export async function searchMatchCandidates(db, filter) {
   if (filter.darajahMax !== undefined) { where.push('c.darajah <= ?'); params.push(filter.darajahMax) }
   if (filter.gender !== undefined) { where.push('m.gender = ?'); params.push(filter.gender) }
   if (filter.mmStatus) { where.push('c.mm_status = ?'); params.push(filter.mmStatus) }
+  else if (filter.availableOnly) { where.push("c.mm_status = 'Available'") }
   const [rows] = await db.execute(
     `SELECT ${SUMMARY}, c.darajah AS darajah, j.jamaat AS jamaat FROM candidate c JOIN mumin m USING (ITS)
      LEFT JOIN _jamaat j USING (jamaat_id) LEFT JOIN mumin a ON a.ITS = c.member_ITS

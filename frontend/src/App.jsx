@@ -305,8 +305,8 @@ export default function App() {
   const updateMatchStatus = (toIts, status) => run(async isCurrent => {
     const record = await api.addMatchmaking(selected.its, { toIts, status })
     if (!isCurrent()) return
-    storeCandidate({ ...selected, mmStatus: 'Not Available', matchmaking: [record, ...(selected.matchmaking || [])] })
-    setNotice(status === 3 ? 'Meeting request sent.' : 'Nisbat marked done.')
+    storeCandidate({ ...selected, mmStatus: status === 1 ? 'Available' : 'Not Available', matchmaking: [record, ...(selected.matchmaking || [])] })
+    setNotice(status === 1 ? 'Matchmaking called off. Candidate is available again.' : status === 3 ? 'Meeting request sent.' : 'Nisbat marked done.')
   })
 
   const acceptMatchRequest = request => run(async isCurrent => {
